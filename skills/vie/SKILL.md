@@ -27,9 +27,11 @@ Write every file in the user's language. File formats: [formats.md](formats.md).
     runs/<timestamp>/run.json + report.md + evidence
 ```
 
-## Resuming
+## On start
 
-On start, look at what exists and resume at the first phase whose completion criterion is not met. If everything is ready and the user wants a run, go straight to phase 6.
+1. Look at what exists in `vie/` and the glossary, and check each phase's completion criterion.
+2. **Announce the six phases to the user before doing anything else**: one line per phase saying what it does, marked ✔ done or ○ to do, and name the phase you start with.
+3. Start at the first phase whose completion criterion is not met. If everything is ready and the user wants a run, go straight to phase 6.
 
 ## Phases
 
