@@ -46,9 +46,9 @@ createServer((req, res) => {
 const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark"><title>vie</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1c1c1c;--muted:#c9c6bd;--soft:#6b6860;
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--zone0:#fbfaf6;--zone1:#f1f4f8;--fg:#1c1c1c;--muted:#c9c6bd;--soft:#6b6860;
   --ok:#1a9e55;--ko:#e3262d;--blocked:#7d4bc2;--run:#2f7de1;--cosm:#f0a500;
-  @media (prefers-color-scheme:dark){--bg:#15161a;--card:#1f2026;--fg:#eceae4;--muted:#4a4b52;--soft:#9c9a93}}
+  @media (prefers-color-scheme:dark){--bg:#15161a;--card:#1f2026;--fg:#eceae4;--muted:#4a4b52;--soft:#9c9a93;--zone0:#1f2026;--zone1:#1a1e25}}
 *{box-sizing:border-box}
 body{margin:0;padding:1.5rem 2rem 3rem;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin-bottom:1rem}
@@ -105,6 +105,29 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 .compact .dot{width:12px;height:12px;border-width:3px;font-size:0}
 .compact .inter .dot{width:20px;border-radius:6px}
 .compact .line .f{font-size:0;width:8px;height:8px;padding:0;border-radius:50%}
+#map{display:none;overflow-x:auto;background:var(--card);border-radius:12px;box-shadow:0 1px 2px #0002;margin:.4rem 0 1rem}
+.map #map{display:block}
+#map svg{display:block;max-width:100%;height:auto}
+#map text{font:11px system-ui,sans-serif;fill:var(--soft)}
+#map .corridor{fill:var(--fg);opacity:.85}
+#map .ilbl{font-weight:700;fill:var(--fg)}
+#map .zone{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;fill:var(--soft)}
+#map .glyph{fill:#fff;font-weight:800;font-size:10px}
+#map .badge text{font-weight:800;font-size:12px}
+.seg{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.seg.todo{opacity:.3}
+#map text{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+#map .badge text,#map .glyph{stroke:none}
+.pulse{fill:none;stroke:var(--run);stroke-width:3;transform-box:fill-box;transform-origin:center}
+.views{display:flex}
+.views button{border-radius:0;margin-left:-1px}
+.views button:first-child{border-radius:6px 0 0 6px}
+.views button:last-child{border-radius:0 6px 6px 0}
+.views button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+@media (prefers-reduced-motion:no-preference){
+  .pulse{animation:ping 1.2s ease-out infinite}
+  .badge.running{animation:blink 1.2s ease-in-out infinite}
+}
 .legend{margin-top:2rem;font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:1.2rem}
 @media (prefers-reduced-motion:no-preference){
   .is-live .live,.journey.running .num,.st.running .dot{animation:blink 1.2s ease-in-out infinite}
@@ -115,26 +138,126 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 @keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.1);opacity:0}}
 </style></head><body>
 <header><h1><span class="live"></span><span id="t">vie — waiting for run.json…</span></h1><span id="c"></span>
-<span class="tools"><button id="v" type="button">Compact view</button><button id="p" type="button">Pause animations</button></span></header>
+<span class="tools"><span class="views"><button type="button" data-v="map">Map</button><button type="button" data-v="lines">Lines</button><button type="button" data-v="compact">Compact</button></span>
+<button id="p" type="button">Pause animations</button></span></header>
+<div id="map"></div>
 <main id="d"></main>
-<div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared with other journeys</span>
+<div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared by several journeys</span>
 <span><span class="f">A-1</span> business finding</span><span><span class="f cosmetic">A-2</span> cosmetic</span><span><span class="f flaky">A-3</span> flaky</span></div>
 <script>
 const PALETTE = ['#FFCD00','#003CA6','#CF009E','#FF7E2E','#6ECA97','#837902','#FA9ABA','#6EC4E8','#B6BD00','#C9910D','#007852','#62259D','#704B1C','#E19BDF'];
 const ink = h => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#1c1c1c' : '#fff'; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
 const stepId = s => (String(s.label).match(/^S-[0-9]+/) || [])[0];
+const num = j => String(j.id).replace(/^J-0*/, '');
 const GLYPH = { ko: '✕', blocked: '!' };
+const STATUS_COLOR = { ok: 'var(--ok)', 'ok-findings': 'var(--cosm)', ko: 'var(--ko)', blocked: 'var(--blocked)', running: 'var(--run)' };
+const FIND_COLOR = { business: 'var(--ko)', cosmetic: 'var(--cosm)' };
+
+let lastData = null;
+const rerender = () => lastData && render(lastData);
+addEventListener('resize', rerender);
 const btn = document.getElementById('p');
 btn.onclick = () => { const on = document.documentElement.classList.toggle('paused'); btn.textContent = on ? 'Resume animations' : 'Pause animations'; };
-const view = document.getElementById('v');
-const setView = on => { document.documentElement.classList.toggle('compact', on); view.textContent = on ? 'Detailed view' : 'Compact view'; localStorage.vieCompact = on ? '1' : ''; };
-view.onclick = () => setView(!document.documentElement.classList.contains('compact'));
-setView(!!localStorage.vieCompact);
+const viewBtns = [...document.querySelectorAll('[data-v]')];
+const setView = v => {
+  const h = document.documentElement.classList;
+  h.toggle('compact', v !== 'lines'); h.toggle('map', v === 'map');
+  viewBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  localStorage.vieView = v;
+  rerender();
+};
+viewBtns.forEach(b => b.onclick = () => setView(b.dataset.v));
+setView(localStorage.vieView || 'map');
 
-new EventSource('/events').onmessage = e => {
-  const r = JSON.parse(e.data), js = r.journeys ?? [], fs = r.findings ?? [];
+// Metro map: one row per journey. A step shared by several journeys (same S- id) sits in the
+// same column on every row that uses it, and a vertical interchange bar joins those stations.
+function renderMap(js, colorOf, F) {
+  const DY = 56, PX = 200, PY = 64;
+  const nodes = new Map();
+  const seqs = js.map((j, row) => { const seen = new Set(); return (j.steps ?? []).map((s, i) => {
+    let k = stepId(s) || j.id + '#' + i;
+    if (seen.has(k)) k = j.id + '#' + i; // a step revisited by the same journey gets its own station
+    seen.add(k);
+    if (!nodes.has(k)) nodes.set(k, { k, label: s.label, uses: [], x: 0 });
+    nodes.get(k).uses.push({ j, row, s });
+    return k;
+  }); });
+  // Columns = longest path. Journeys may order shared steps differently, which makes cycles:
+  // drop the edges that close a cycle (DFS back edges), then lay out the remaining DAG.
+  const out = new Map();
+  seqs.forEach(seq => seq.forEach((k, i) => { if (i) { if (!out.has(seq[i - 1])) out.set(seq[i - 1], new Set()); out.get(seq[i - 1]).add(k); } }));
+  const state = new Map(), order = [];
+  const visit = k => {
+    state.set(k, 1);
+    for (const m of out.get(k) ?? []) { if (state.get(m) === 1) out.get(k).delete(m); else if (!state.has(m)) visit(m); }
+    state.set(k, 2); order.push(k);
+  };
+  nodes.forEach((n, k) => { if (!state.has(k)) visit(k); });
+  for (const k of order.reverse()) for (const m of out.get(k) ?? []) nodes.get(m).x = Math.max(nodes.get(m).x, nodes.get(k).x + 1);
+
+  let maxX = 0;
+  nodes.forEach(n => { maxX = Math.max(maxX, n.x); });
+  // Fit columns to the available width; the SVG also scales down if it still overflows.
+  const DX = Math.max(90, Math.min(200, ((document.getElementById('map').clientWidth || 1100) - PX - 120) / Math.max(maxX, 1)));
+  const W = PX + maxX * DX + 100, H = PY + Math.max(js.length - 1, 0) * DY + 44;
+  const X = n => PX + n.x * DX, Y = row => PY + row * DY;
+
+  // One background zone per domain, like districts on a city map.
+  const doms = [];
+  js.forEach((j, i) => { const d = j.domain ?? '—', last = doms[doms.length - 1]; if (last && last.d === d) last.to = i; else doms.push({ d, from: i, to: i }); });
+  const zones = doms.map((z, i) => { const y = i ? Y(z.from) - DY / 2 : 0, h = (i === doms.length - 1 ? H : Y(z.to) + DY / 2) - y;
+    return '<rect x="0" y="' + y + '" width="' + W + '" height="' + h + '" fill="var(--zone' + (i % 2) + ')"/><text class="zone" x="16" y="' + (y + 18) + '">' + esc(z.d) + '</text>'; }).join('');
+
+  let segs = '', badges = '', inter = '', stations = '';
+  js.forEach((j, row) => {
+    const seq = seqs[row], c = colorOf[j.id], y = Y(row), x0 = PX - 70;
+    if (!seq.length) return;
+    const xs = seq.map(k => X(nodes.get(k))), steps = j.steps;
+    let done = 0;
+    while (done < steps.length && steps[done].status !== 'pending' && steps[done].status !== 'running') done++;
+    const poly = (cls, list) => list.length > 1 ? '<polyline class="seg ' + cls + '" stroke="' + c + '" points="' + list.map(x => x + ',' + y).join(' ') + '"/>' : '';
+    segs += poly('todo', [x0, ...xs]) + poly('', [x0, ...xs.slice(0, done)]);
+    badges += '<g class="badge ' + esc(j.status) + '"><title>' + esc(j.id + ' · ' + j.title + ' — ' + j.status + (j.verdict ? ' — ' + j.verdict : '') + (j.maintenance ? ' — ⚠ ' + j.maintenance : '')) + '</title>' +
+      (STATUS_COLOR[j.status] ? '<circle cx="' + x0 + '" cy="' + y + '" r="17" fill="none" stroke="' + STATUS_COLOR[j.status] + '" stroke-width="3"/>' : '') +
+      '<circle cx="' + x0 + '" cy="' + y + '" r="13" fill="' + c + '"/>' +
+      '<text x="' + x0 + '" y="' + (y + 4) + '" text-anchor="middle" style="fill:' + ink(c) + '">' + esc(num(j)) + '</text></g>';
+  });
+
+  nodes.forEach(n => {
+    const x = X(n), shared = n.uses.length > 1, rows = n.uses.map(u => u.row);
+    const top = Y(Math.min(...rows)), bot = Y(Math.max(...rows));
+    if (shared) inter += '<rect class="corridor" x="' + (x - 3) + '" y="' + top + '" width="6" height="' + (bot - top) + '" rx="3"><title>' + esc(n.label + ' — shared by ' + n.uses.map(u => u.j.id).join(', ')) + '</title></rect>';
+    n.uses.forEach(u => {
+      const y = Y(u.row), st = u.s.status, c = colorOf[u.j.id];
+      const fill = st === 'ko' ? 'var(--ko)' : st === 'blocked' ? 'var(--blocked)' : st === 'ok' && !shared ? c : 'var(--card)';
+      const stroke = st === 'ko' ? 'var(--ko)' : st === 'blocked' ? 'var(--blocked)' : st === 'running' ? 'var(--run)' : st === 'pending' ? 'var(--muted)' : shared ? 'var(--fg)' : c;
+      const w = shared ? 22 : 16;
+      const shape = cls => '<rect class="' + cls + '" x="' + (x - w / 2) + '" y="' + (y - 8) + '" width="' + w + '" height="16" rx="8"';
+      const ids = u.s.findings ?? [];
+      stations += '<g><title>' + esc(u.j.id + ' · ' + n.label + ' — ' + st + (shared ? ' — shared by ' + n.uses.map(v => v.j.id).join(', ') : '')) + '</title>' +
+        shape('') + ' fill="' + fill + '" stroke="' + stroke + '" stroke-width="3.5"/>' +
+        (st === 'running' ? shape('pulse') + '/>' : '') +
+        (GLYPH[st] ? '<text class="glyph" x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle">' + GLYPH[st] + '</text>' : '') +
+        ids.map((id, i) => { const f = F[id] ?? {}, fx = x + (i - (ids.length - 1) / 2) * 10, flaky = f.state === 'flaky';
+          return '<circle cx="' + fx + '" cy="' + (y - 15) + '" r="4" fill="' + (flaky ? 'none' : FIND_COLOR[f.category] ?? 'var(--soft)') + '"' +
+            (flaky ? ' stroke="var(--soft)" stroke-dasharray="2 2"' : '') + '><title>' + esc([id, f.category, f.severity, f.state, f.symptom].filter(Boolean).join(' · ')) + '</title></circle>'; }).join('') +
+        '</g>';
+    });
+    // Label once: under a single station, above the top of an interchange.
+    const max = Math.max(8, Math.floor((DX - 10) / 6.3)), ly = shared ? top - 22 : bot + 22, short = n.label.length > max ? n.label.slice(0, max - 1) + '…' : n.label;
+    const running = n.uses.some(u => u.s.status === 'running');
+    stations += '<text x="' + x + '" y="' + ly + '" text-anchor="middle"' + (shared ? ' class="ilbl"' : '') + (running ? ' style="fill:var(--run);font-weight:700"' : '') + '>' + esc(short) + '</text>';
+  });
+  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + zones + inter + segs + stations + badges + '</svg>';
+}
+
+new EventSource('/events').onmessage = e => { lastData = e.data; render(e.data); };
+
+function render(data) {
+  const r = JSON.parse(data), js = r.journeys ?? [], fs = r.findings ?? [];
   const F = Object.fromEntries(fs.map(f => [f.id, f]));
+  const colorOf = Object.fromEntries(js.map((j, i) => [j.id, PALETTE[i % PALETTE.length]]));
   const lines = {};
   js.forEach(j => (j.steps ?? []).forEach(s => { const id = stepId(s); if (id) (lines[id] ??= new Set()).add(j.id); }));
   document.body.className = r.status === 'done' ? 'is-done' : 'is-live';
@@ -145,11 +268,13 @@ new EventSource('/events').onmessage = e => {
     ['running','ok','ok-findings','ko','blocked','pending'].map(s => '<span class="pill ' + s + '"><b>' + count(s) + '</b> ' + s + '</span>').join(' ') +
     ' <span class="pill ko"><b>' + open('business') + '</b> business</span> <span class="pill ok-findings"><b>' + open('cosmetic') + '</b> cosmetic</span>';
 
+  // Map follows domain order, so journeys of a domain sit on neighbouring rows.
   const byDomain = {};
-  js.forEach((j, i) => (byDomain[j.domain ?? '—'] ??= []).push([j, PALETTE[i % PALETTE.length]]));
-  document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2><div class="grid">' + list.map(([j, c]) =>
+  js.forEach(j => (byDomain[j.domain ?? '—'] ??= []).push(j));
+  document.getElementById('map').innerHTML = renderMap(Object.values(byDomain).flat(), colorOf, F);
+  document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2><div class="grid">' + list.map(j => { const c = colorOf[j.id]; return (
     '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '" title="' + esc([j.verdict, j.maintenance && '⚠ ' + j.maintenance].filter(Boolean).join(' — ')) + '">' +
-      '<div class="head"><span class="num">' + esc(String(j.id).replace(/^J-0*/, '')) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
+      '<div class="head"><span class="num">' + esc(num(j)) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
       '<div class="sub">' + esc(j.persona) + (j.kind ? ' · ' + esc(j.kind) : '') + '</div></div>' +
       '<span class="pill ' + esc(j.status) + '">' + esc(j.status) + '</span></div>' +
       (j.verdict ? '<div class="note">' + esc(j.verdict) + '</div>' : '') +
@@ -161,6 +286,6 @@ new EventSource('/events').onmessage = e => {
         return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + '" title="' + esc(s.label + (others.length ? ' — interchange with ' + others.join(', ') : '')) + '">' +
           (tags ? '<div class="fs">' + tags + '</div>' : '') +
           '<span class="dot">' + (GLYPH[s.status] ?? '') + '</span><span class="lbl">' + esc(s.label) + '</span></div>';
-      }).join('') + '</div></section>').join('') + '</div>').join('');
-};
+      }).join('') + '</div></section>'); }).join('') + '</div>').join('');
+}
 </script></body></html>`;
