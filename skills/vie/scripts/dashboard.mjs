@@ -60,7 +60,8 @@ h1{font-size:1.25rem;margin:0;display:flex;align-items:center;gap:.5rem}
 .pill.ok{border-color:var(--ok);color:var(--ok)}.pill.ko{border-color:var(--ko);color:var(--ko)}
 .pill.blocked{border-color:var(--blocked);color:var(--blocked)}.pill.running{border-color:var(--run);color:var(--run)}
 .pill.ok-findings{border-color:var(--cosm);color:var(--cosm)}
-button{font:inherit;font-size:12px;padding:.25rem .7rem;border-radius:6px;border:1px solid var(--muted);background:var(--card);color:var(--fg);cursor:pointer;margin-left:auto}
+button{font:inherit;font-size:12px;padding:.25rem .7rem;border-radius:6px;border:1px solid var(--muted);background:var(--card);color:var(--fg);cursor:pointer}
+.tools{margin-left:auto;display:flex;gap:.4rem}
 h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--soft);margin:1.8rem 0 .5rem}
 .journey{background:var(--card);border-radius:12px;padding:.9rem 1.2rem 1rem;margin:.6rem 0;box-shadow:0 1px 2px #0002}
 .head{display:flex;align-items:center;gap:.7rem}
@@ -89,6 +90,21 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 .f{font-size:10px;font-weight:700;padding:0 4px;border-radius:4px;color:#fff;background:var(--ko)}
 .f.cosmetic{background:var(--cosm);color:#1c1c1c}
 .f.flaky{background:none;color:var(--soft);outline:1px dashed var(--soft)}
+.compact .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40rem,1fr));column-gap:.6rem}
+.compact h2{margin:.9rem 0 .25rem}
+.compact .journey{display:flex;align-items:center;gap:1rem;padding:.3rem .8rem;margin:.2rem 0;border-radius:8px}
+.compact .head{flex:none;width:24rem;gap:.5rem}
+.compact .head>div{min-width:0}
+.compact .num{width:1.5rem;height:1.5rem;font-size:11px}
+.compact .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.compact .sub,.compact .note,.compact .lbl{display:none}
+.compact .head .pill{font-size:11px;padding:.05rem .5rem}
+.compact .line{flex:1;padding:.6rem 0 .2rem}
+.compact .st{flex:0 0 3rem;min-width:0}
+.compact .st:before{top:4px;height:4px}
+.compact .dot{width:12px;height:12px;border-width:3px;font-size:0}
+.compact .inter .dot{width:20px;border-radius:6px}
+.compact .line .f{font-size:0;width:8px;height:8px;padding:0;border-radius:50%}
 .legend{margin-top:2rem;font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:1.2rem}
 @media (prefers-reduced-motion:no-preference){
   .is-live .live,.journey.running .num,.st.running .dot{animation:blink 1.2s ease-in-out infinite}
@@ -99,7 +115,7 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 @keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.1);opacity:0}}
 </style></head><body>
 <header><h1><span class="live"></span><span id="t">vie — waiting for run.json…</span></h1><span id="c"></span>
-<button id="p" type="button">Pause animations</button></header>
+<span class="tools"><button id="v" type="button">Compact view</button><button id="p" type="button">Pause animations</button></span></header>
 <main id="d"></main>
 <div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared with other journeys</span>
 <span><span class="f">A-1</span> business finding</span><span><span class="f cosmetic">A-2</span> cosmetic</span><span><span class="f flaky">A-3</span> flaky</span></div>
@@ -111,6 +127,10 @@ const stepId = s => (String(s.label).match(/^S-[0-9]+/) || [])[0];
 const GLYPH = { ko: '✕', blocked: '!' };
 const btn = document.getElementById('p');
 btn.onclick = () => { const on = document.documentElement.classList.toggle('paused'); btn.textContent = on ? 'Resume animations' : 'Pause animations'; };
+const view = document.getElementById('v');
+const setView = on => { document.documentElement.classList.toggle('compact', on); view.textContent = on ? 'Detailed view' : 'Compact view'; localStorage.vieCompact = on ? '1' : ''; };
+view.onclick = () => setView(!document.documentElement.classList.contains('compact'));
+setView(!!localStorage.vieCompact);
 
 new EventSource('/events').onmessage = e => {
   const r = JSON.parse(e.data), js = r.journeys ?? [], fs = r.findings ?? [];
@@ -127,8 +147,8 @@ new EventSource('/events').onmessage = e => {
 
   const byDomain = {};
   js.forEach((j, i) => (byDomain[j.domain ?? '—'] ??= []).push([j, PALETTE[i % PALETTE.length]]));
-  document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2>' + list.map(([j, c]) =>
-    '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '">' +
+  document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2><div class="grid">' + list.map(([j, c]) =>
+    '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '" title="' + esc([j.verdict, j.maintenance && '⚠ ' + j.maintenance].filter(Boolean).join(' — ')) + '">' +
       '<div class="head"><span class="num">' + esc(String(j.id).replace(/^J-0*/, '')) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
       '<div class="sub">' + esc(j.persona) + (j.kind ? ' · ' + esc(j.kind) : '') + '</div></div>' +
       '<span class="pill ' + esc(j.status) + '">' + esc(j.status) + '</span></div>' +
@@ -138,9 +158,9 @@ new EventSource('/events').onmessage = e => {
         const id = stepId(s), others = id ? [...lines[id]].filter(x => x !== j.id) : [];
         const tags = (s.findings ?? []).map(fid => { const f = F[fid] ?? {};
           return '<span class="f ' + esc(f.category) + (f.state === 'flaky' ? ' flaky' : '') + '" title="' + esc([f.category, f.severity, f.state, f.symptom].filter(Boolean).join(' · ')) + '">' + esc(fid) + '</span>'; }).join('');
-        return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + '"' + (others.length ? ' title="Interchange with ' + esc(others.join(', ')) + '"' : '') + '>' +
+        return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + '" title="' + esc(s.label + (others.length ? ' — interchange with ' + others.join(', ') : '')) + '">' +
           (tags ? '<div class="fs">' + tags + '</div>' : '') +
           '<span class="dot">' + (GLYPH[s.status] ?? '') + '</span><span class="lbl">' + esc(s.label) + '</span></div>';
-      }).join('') + '</div></section>').join('')).join('');
+      }).join('') + '</div></section>').join('') + '</div>').join('');
 };
 </script></body></html>`;
