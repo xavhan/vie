@@ -46,9 +46,10 @@ kind: nominal           # nominal | negative
 domain: Sales           # "by business" grouping on the dashboard
 persona: buyer
 status: validated       # draft | validated
+exclusive: false        # true: changes shared state, runs alone
 retired: false
 ---
-**Preconditions:** reset state; the catalog contains at least one chair.
+**Preconditions:** the catalog contains at least one chair. Creates its own buyer cart, named `vie-J-007-…`.
 
 **Business goal:**
 - [R-01] the order is listed in the buyer's history, with an amount equal to the cart total
@@ -73,53 +74,62 @@ A negative journey states the expected refusal as its goal:
 
 ```markdown
 - Environments:
-  - staging (test): https://staging.example.com — reset before each journey: `npm run db:seed`
+  - staging (test): https://staging.example.com — reset before a run: `npm run db:seed`
   - prod (production): https://app.example.com — separate session, no reset, data prefixed `vie-`
 - Driver: browser (Playwright)
+- Parallelism: 4 journeys at once; accounts can be shared across sessions
 - Forbidden actions: real card payments, emails to non-`@test.local` addresses
 - Stubbed services: Stripe (test mode), email (Mailpit)
 - Accounts:
   - BUYER: login `buyer@test.local`, password in `$VIE_BUYER_PWD`
 ```
 
-## Run — `vie/runs/<timestamp>/run.json`
+## Run — `vie/runs/<timestamp>/`
 
-Read by the dashboard. Rewritten whole on every change.
+One writer per file: the orchestrator writes `run.json`, each journey agent writes its own `J-007.json`. Both are rewritten whole on every change. The dashboard merges them: a journey file overrides its entry in `run.json`, and its `observed` findings are added to the run's findings.
+
+`run.json`, written by the orchestrator:
 
 ```json
 {
   "run": "2026-12-05T14-00",
   "status": "running",
   "journeys": [
-    {
-      "id": "J-007",
-      "title": "A buyer orders a chair",
-      "kind": "nominal",
-      "domain": "Sales",
-      "persona": "buyer",
-      "status": "running",
-      "verdict": "",
-      "clauses": [
-        { "rule": "R-01", "met": false, "evidence": "J-007-history.png: $45.60 vs cart $42.00" }
-      ],
-      "maintenance": "",
-      "steps": [
-        { "label": "S-001 Log in", "status": "ok", "findings": [] },
-        { "label": "S-012 Pay", "status": "running", "findings": ["A-031"] }
-      ]
-    }
+    { "id": "J-007", "title": "A buyer orders a chair", "kind": "nominal", "domain": "Sales", "persona": "buyer", "status": "pending" }
   ],
-  "findings": [
-    { "id": "A-031", "category": "business", "severity": "critical", "state": "open",
-      "symptom": "Order amount differs from cart total", "evidence": "A-031.png" }
+  "findings": []
+}
+```
+
+`J-007.json`, written by the agent playing J-007:
+
+```json
+{
+  "id": "J-007",
+  "status": "running",
+  "verdict": "",
+  "clauses": [
+    { "rule": "R-01", "met": false, "evidence": "J-007-history.png: $45.60 vs cart $42.00" }
+  ],
+  "maintenance": "",
+  "steps": [
+    { "label": "S-001 Log in", "status": "ok", "findings": [] },
+    { "label": "S-012 Pay", "status": "running", "findings": ["J-007.1"] }
+  ],
+  "observed": [
+    { "id": "J-007.1", "category": "business", "severity": "critical", "state": "open",
+      "symptom": "Order amount differs from cart total", "evidence": "J-007.1.png" }
   ]
 }
 ```
+
+At wrap-up the orchestrator assigns `A-` IDs and rewrites provisional IDs in the journey files and in `run.json` `findings`.
 
 - Journey `status`: `pending | running | ok | ok-findings | ko | blocked`.
 - Step `status`: `pending | running | ok | ko | blocked`.
 - Run `status`: `running | done`.
 - Finding `state` in this run: `open | flaky`.
+- A step label starting with an `S-` ID is drawn as an interchange on the dashboard when other journeys share it.
 
 ## Registry — `vie/findings.md`
 

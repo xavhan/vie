@@ -62,16 +62,18 @@ The code shows what the app *does*; the business truth is what it *should* do. C
    - each environment: its URL and its kind, `test` or `production`;
    - **forbidden actions** (real payments, emails to real people…) and which external services are stubbed;
    - one account per persona; for secrets, the name of the environment variable, never the value;
-   - for a `test` environment, the command that resets data before each journey. A `production` environment has no reset.
+   - for a `test` environment, the command that resets data before a run. A `production` environment has no reset;
+   - **parallelism**: how many journeys the environment tolerates at once, and whether one account can be logged in from several sessions at the same time. If it cannot, ask for one account per parallel slot. Aim for the highest parallelism the environment allows.
 
-**Done when:** every rule in `rules.md` has a source, one file per persona exists in `vie/personas/`, and `config.md` covers environments, forbidden actions, accounts and, for `test` environments, the reset.
+**Done when:** every rule in `rules.md` has a source, one file per persona exists in `vie/personas/`, and `config.md` covers environments, forbidden actions, accounts, parallelism and, for `test` environments, the reset.
 
 ### 4. Journeys
 
 Write journeys in `vie/journeys/` and reusable steps in `vie/steps/`.
 
 - Every journey opens with a **business goal** written as an **observable end state**, split into clauses you can check one by one ("the order is in the history" AND "its amount equals the cart total"). Each clause cites the rule it checks from `rules.md`.
-- Every journey declares its **preconditions**. It starts from the reset state, or creates its own data in its first steps; it never relies on another journey. Journeys meant for production create their own data, named with a `vie-` prefix so it is recognizable.
+- Every journey is **isolated**, so journeys can run in parallel. It declares its **preconditions** and creates the data it needs in its first steps, named `vie-<J-id>-…` so it is recognizable and never collides with another journey's data. It never relies on another journey.
+- A journey that changes **shared state** (a global setting, data other journeys read) is marked `exclusive: true`: it runs alone.
 - Every critical goal gets a **nominal** journey and at least one **negative** journey: a forbidden role, an invalid input, a cancellation, an empty state. A negative journey succeeds when the app refuses correctly.
 - An action that appears in two journeys becomes a step. Steps take parameters: `[[S-012-pay]] method=card`.
 - `→ cue:` lines express intent. They are cues, not assertions.
@@ -93,10 +95,14 @@ Present the suite as a table: ID, title, kind (nominal / negative), domain, pers
    - forbidden actions apply as everywhere.
 2. Create `vie/runs/<timestamp>/run.json` with every validated journey `pending`.
 3. Start the dashboard in the background: `node <skill-dir>/scripts/dashboard.mjs vie/runs/<timestamp>/run.json`, and give the user its URL.
-4. Play the journeys **one after another**; in a `test` environment, reset data before each one.
-   - If you can spawn subagents, hand each journey to a fresh one. Give it the journey, its steps, the persona, `config.md`, the rules the goal cites, the glossary and the Observation section below — and no source code: it plays a user.
-   - Update `run.json` at every step: it is rewritten whole, by one writer at a time.
-5. Once every journey has a final status, do the Wrap-up, then set `run.json` to `done`.
+4. In a `test` environment, reset data once.
+5. Play the journeys **in parallel**, as many at once as `config.md` allows.
+   - Each journey gets a fresh subagent and its own browser session. Give it the journey, its steps, the persona, `config.md`, the rules the goal cites, the glossary and the Observation section below — and no source code: it plays a user.
+   - `exclusive` journeys run afterwards, alone, one after another; in a `test` environment, reset data before each one.
+   - If you cannot spawn subagents, play the journeys one after another.
+   - **One writer per file.** A journey agent writes only `runs/<timestamp>/J-007.json`, rewritten whole at every step. The orchestrator writes only `run.json`. The dashboard merges them.
+   - A journey agent gives each finding a provisional ID (`J-007.1`, `J-007.2`…). Only the orchestrator assigns `A-` IDs, at wrap-up.
+6. Once every journey has a final status, do the Wrap-up, then set `run.json` to `done`.
 
 **Done when:** every journey has a final status, and every finding has an `A-` ID in `findings.md`.
 
@@ -139,17 +145,17 @@ Three prefixes, each with its own sequence: `J-` journeys, `S-` steps, `A-` find
 - IDs are **never reused**. A deleted item stays in the repo with `retired: true`.
 - If a journey's meaning truly changes, retire it and create a new one.
 
-**Matching findings across runs.** Before assigning a new `A-`, list every finding in `findings.md` on the same step, whatever its state, and decide explicitly for each: same defect or not. Same defect → keep its ID and add the run and the affected journeys; a `flaky` or `not-reproduced` finding seen again and reproduced becomes `open`. Only a defect matching none of them gets a new ID.
+**Matching findings.** At wrap-up, the orchestrator first merges the provisional findings of the run that describe the same defect. Then, before assigning a new `A-`, list every finding in `findings.md` on the same step, whatever its state, and decide explicitly for each: same defect or not. Same defect → keep its ID and add the run and the affected journeys; a `flaky` or `not-reproduced` finding seen again and reproduced becomes `open`. Only a defect matching none of them gets a new ID.
 
 ## Wrap-up
 
-1. Write `report.md`:
+1. Assign `A-` IDs (see Matching findings), update `vie/findings.md`, and replace provisional IDs with `A-` IDs in the journey files.
+2. Write `report.md`:
    - the verdict table, one row per journey;
    - business findings, then cosmetic findings, each sorted by severity;
    - flaky findings;
    - blocked journeys with their maintenance notes;
    - **coverage**: the screens and actions of `map.md` no journey touches, and the rules of `rules.md` no goal clause cites.
-2. Update `vie/findings.md`.
 3. List `open` findings without a ticket and offer to create one per finding in the repo's tracker (Linear, GitHub…). **Create nothing without the user's approval.**
    - Title: `[vie A-031] <symptom>`.
    - Labels: the category and the severity.
