@@ -1,0 +1,153 @@
+---
+name: vie
+description: Simulate business life on an application — an agent plays macro user journeys, one per business role, monitored on a real-time dashboard. Use when designing, writing or running business-journey tests, or when the repo has a `vie/` folder.
+---
+
+# vie
+
+You simulate the **life** of an application: real personas reach their business goals end to end while you observe. Tests are **macro**: a **journey** is a business goal, not a button. **Steps** are shared across journeys.
+
+The method is technology-agnostic. Drive the app with whatever fits the repo: a browser (Playwright, Chrome, Orca) for a web UI, `curl` for an API, a simulator for mobile.
+
+Write every file in the user's language. File formats: [formats.md](formats.md).
+
+## Layout in the tested repo
+
+```
+<repo>/
+  GLOSSARY.md            ← vocabulary (or CONTEXT.md if it already exists)
+  vie/
+    map.md               ← what exploration found
+    rules.md             ← business rules, each with its source
+    config.md            ← environment, safety, accounts, data reset
+    personas/
+    steps/S-012-pay.md
+    journeys/J-007-buyer-order.md
+    findings.md          ← registry of findings across all runs
+    runs/<timestamp>/run.json + report.md + evidence
+```
+
+## Resuming
+
+On start, look at what exists and resume at the first phase whose completion criterion is not met. If everything is ready and the user wants a run, go straight to phase 6.
+
+## Phases
+
+Each phase ends with the **user's explicit approval** before the next one starts.
+
+### 1. Vocabulary
+
+Start from `GLOSSARY.md` or `CONTEXT.md` if present; otherwise create `GLOSSARY.md`. If the `domain-modeling` skill is available, use it.
+
+Read the code and the UI to collect business terms. For every fuzzy, overloaded or conflicting term, propose a canonical term and let the user decide, **one question at a time**.
+
+**Done when:** every concept the journeys will touch (roles, objects, statuses, actions) has a definition in the glossary.
+
+### 2. Exploration
+
+Use the app for real and read the code of its routes and screens. Record screens, possible actions, roles and status transitions in `vie/map.md`, using glossary terms.
+
+**Done when:** every route or screen in the code appears in the map, or is explicitly marked out of scope.
+
+### 3. Business Q&A
+
+The code shows what the app *does*; the business truth is what it *should* do. Collect the truth first, from sources independent of the code.
+
+1. **Expectations first.** Before showing anything you inferred, ask the user, **one question at a time**: who uses the app, for which goals, which rules are critical, what would be costly if it broke. Read any docs, specs or tickets they point you to.
+2. **Then your inferences.** Present what you inferred from the code that the user did not state, and ask about each item.
+3. Write `vie/rules.md`. Every rule carries its **source**: `user`, `doc` or `code`. A `code`-only rule is *to confirm*: it describes the implementation, so it can never ground a verdict.
+4. **Setup**, in `vie/config.md`:
+   - the environment URL — a test environment, never production;
+   - **forbidden actions** (real payments, emails to real people…) and which external services are stubbed;
+   - one account per persona; for secrets, the name of the environment variable, never the value;
+   - the command that resets data, runnable **before each journey**.
+
+**Done when:** every rule in `rules.md` has a source, one file per persona exists in `vie/personas/`, and `config.md` covers environment, forbidden actions, accounts and reset.
+
+### 4. Journeys
+
+Write journeys in `vie/journeys/` and reusable steps in `vie/steps/`.
+
+- Every journey opens with a **business goal** written as an **observable end state**, split into clauses you can check one by one ("the order is in the history" AND "its amount equals the cart total"). Each clause cites the rule it checks from `rules.md`.
+- Every journey declares its **preconditions**. It starts from the reset state, or creates its own data in its first steps; it never relies on another journey.
+- Every critical goal gets a **nominal** journey and at least one **negative** journey: a forbidden role, an invalid input, a cancellation, an empty state. A negative journey succeeds when the app refuses correctly.
+- An action that appears in two journeys becomes a step. Steps take parameters: `[[S-012-pay]] method=card`.
+- `→ cue:` lines express intent. They are cues, not assertions.
+- Assign IDs per the Identifiers section. New journeys are `draft`.
+
+**Done when:** every business goal in `rules.md` is covered by a nominal journey, and every critical one also by a negative journey.
+
+### 5. Validation
+
+Present the suite as a table: ID, title, kind (nominal / negative), domain, persona, goal clauses. The user amends, retires or adds journeys; the ones they accept become `validated`.
+
+**Done when:** every journey is `validated` or `retired`.
+
+### 6. Run
+
+1. **Safety check.** Compare the target URL with `config.md`. If it is missing, or looks like production (no staging/test/local marker, a real customer domain), stop and ask the user.
+2. Create `vie/runs/<timestamp>/run.json` with every validated journey `pending`.
+3. Start the dashboard in the background: `node <skill-dir>/scripts/dashboard.mjs vie/runs/<timestamp>/run.json`, and give the user its URL.
+4. Play the journeys **one after another**, resetting data before each one.
+   - If you can spawn subagents, hand each journey to a fresh one. Give it the journey, its steps, the persona, `config.md`, the rules the goal cites, the glossary and the Observation section below — and no source code: it plays a user.
+   - Update `run.json` at every step: it is rewritten whole, by one writer at a time.
+5. Once every journey has a final status, do the Wrap-up, then set `run.json` to `done`.
+
+**Done when:** every journey has a final status, and every finding has an `A-` ID in `findings.md`.
+
+## Observation
+
+The agent playing a journey acts as the persona with a tester's eye: it records **everything** abnormal, including what lies outside the journey's goal. It never takes a forbidden action from `config.md`.
+
+From the first navigation, it captures **console errors** and **failed requests** (4xx/5xx). They are evidence, classified by their consequence like any other observation.
+
+### Journey status
+
+- `ok`: every goal clause is met, no finding.
+- `ok-findings`: every goal clause is met, at least one finding.
+- `ko`: at least one goal clause is not met, because of the app.
+- `blocked`: the journey could not be played to the end because of the **test or its environment**: environment down, wrong credentials, a forbidden action required, a step that no longer matches the UI. A blocked journey produces no finding and no ticket: it produces a **maintenance** note (what to fix in the journey, the config or the environment).
+
+The verdict lists every goal clause, met or not, each with its **evidence**: screenshot, response excerpt or value read. A clause without evidence is not met.
+
+### Recording a finding
+
+1. **Reproduce first.** Replay the action once. Reproduced → a finding. Not reproduced → a `flaky` finding: logged, never ticketed.
+2. **Category.** Ask one question: *does a user following this journey end up blocked, or with a wrong business result?*
+   - **Yes → `business`.** A rule is violated, an action is impossible, data is wrong, a status is inconsistent, a role sees or does what it should not.
+   - **No → `cosmetic`.** The goal stays reachable but the experience is degraded: typo, misalignment, unclear label, broken image, annoying slowness.
+
+   Judge the consequence, not the appearance: a misleading label that leads to a business error is `business`. A cosmetic finding never makes a journey `ko`. Both categories matter equally; they go into two separate sections.
+3. **Severity**, within the category:
+   - `critical`: data loss or corruption, money, security, or a core goal impossible.
+   - `high`: a goal fails, or needs a workaround a user would not find.
+   - `medium`: a goal is reachable but wrong in a visible secondary way.
+   - `low`: minor, rare or barely noticeable.
+4. **Evidence:** a screenshot, the reproduction steps, and any console errors or failed requests.
+
+## Identifiers
+
+Three prefixes, each with its own sequence: `J-` journeys, `S-` steps, `A-` findings (anomalies).
+
+- Next ID = highest existing ID + 1, retired ones included.
+- IDs are **immutable**: a rename changes only the readable part of the filename, never `J-007`.
+- IDs are **never reused**. A deleted item stays in the repo with `retired: true`.
+- If a journey's meaning truly changes, retire it and create a new one.
+
+**Matching findings across runs.** Before assigning a new `A-`, list every finding in `findings.md` on the same step, whatever its state, and decide explicitly for each: same defect or not. Same defect → keep its ID and add the run and the affected journeys; a `flaky` or `not-reproduced` finding seen again and reproduced becomes `open`. Only a defect matching none of them gets a new ID.
+
+## Wrap-up
+
+1. Write `report.md`:
+   - the verdict table, one row per journey;
+   - business findings, then cosmetic findings, each sorted by severity;
+   - flaky findings;
+   - blocked journeys with their maintenance notes;
+   - **coverage**: the screens and actions of `map.md` no journey touches, and the rules of `rules.md` no goal clause cites.
+2. Update `vie/findings.md`.
+3. List `open` findings without a ticket and offer to create one per finding in the repo's tracker (Linear, GitHub…). **Create nothing without the user's approval.**
+   - Title: `[vie A-031] <symptom>`.
+   - Labels: the category and the severity.
+   - Body: the related `J-` and `S-` IDs, the rule violated, the evidence and reproduction steps.
+   - Once a ticket exists, record its reference in `findings.md`.
+4. Report findings that have a ticket but were not observed in this run: set them to `not-reproduced` and let the user decide whether to close the ticket.
