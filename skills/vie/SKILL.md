@@ -59,19 +59,19 @@ The code shows what the app *does*; the business truth is what it *should* do. C
 2. **Then your inferences.** Present what you inferred from the code that the user did not state, and ask about each item.
 3. Write `vie/rules.md`. Every rule carries its **source**: `user`, `doc` or `code`. A `code`-only rule is *to confirm*: it describes the implementation, so it can never ground a verdict.
 4. **Setup**, in `vie/config.md`:
-   - the environment URL — a test environment, never production;
+   - each environment: its URL and its kind, `test` or `production`;
    - **forbidden actions** (real payments, emails to real people…) and which external services are stubbed;
    - one account per persona; for secrets, the name of the environment variable, never the value;
-   - the command that resets data, runnable **before each journey**.
+   - for a `test` environment, the command that resets data before each journey. A `production` environment has no reset.
 
-**Done when:** every rule in `rules.md` has a source, one file per persona exists in `vie/personas/`, and `config.md` covers environment, forbidden actions, accounts and reset.
+**Done when:** every rule in `rules.md` has a source, one file per persona exists in `vie/personas/`, and `config.md` covers environments, forbidden actions, accounts and, for `test` environments, the reset.
 
 ### 4. Journeys
 
 Write journeys in `vie/journeys/` and reusable steps in `vie/steps/`.
 
 - Every journey opens with a **business goal** written as an **observable end state**, split into clauses you can check one by one ("the order is in the history" AND "its amount equals the cart total"). Each clause cites the rule it checks from `rules.md`.
-- Every journey declares its **preconditions**. It starts from the reset state, or creates its own data in its first steps; it never relies on another journey.
+- Every journey declares its **preconditions**. It starts from the reset state, or creates its own data in its first steps; it never relies on another journey. Journeys meant for production create their own data, named with a `vie-` prefix so it is recognizable.
 - Every critical goal gets a **nominal** journey and at least one **negative** journey: a forbidden role, an invalid input, a cancellation, an empty state. A negative journey succeeds when the app refuses correctly.
 - An action that appears in two journeys becomes a step. Steps take parameters: `[[S-012-pay]] method=card`.
 - `→ cue:` lines express intent. They are cues, not assertions.
@@ -87,10 +87,13 @@ Present the suite as a table: ID, title, kind (nominal / negative), domain, pers
 
 ### 6. Run
 
-1. **Safety check.** Compare the target URL with `config.md`. If it is missing, or looks like production (no staging/test/local marker, a real customer domain), stop and ask the user.
+1. **Environment check.** Find the target URL in `config.md`; if it is missing, stop and ask the user. In `production`:
+   - play in a **separate session**: a fresh browser context or profile, logged in only with the dedicated accounts of `config.md`, never the user's own session;
+   - never run a reset; data created by journeys carries the `vie-` prefix;
+   - forbidden actions apply as everywhere.
 2. Create `vie/runs/<timestamp>/run.json` with every validated journey `pending`.
 3. Start the dashboard in the background: `node <skill-dir>/scripts/dashboard.mjs vie/runs/<timestamp>/run.json`, and give the user its URL.
-4. Play the journeys **one after another**, resetting data before each one.
+4. Play the journeys **one after another**; in a `test` environment, reset data before each one.
    - If you can spawn subagents, hand each journey to a fresh one. Give it the journey, its steps, the persona, `config.md`, the rules the goal cites, the glossary and the Observation section below — and no source code: it plays a user.
    - Update `run.json` at every step: it is rewritten whole, by one writer at a time.
 5. Once every journey has a final status, do the Wrap-up, then set `run.json` to `done`.

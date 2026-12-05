@@ -72,9 +72,10 @@ A negative journey states the expected refusal as its goal:
 ## Config — `vie/config.md`
 
 ```markdown
-- Environment: staging — https://staging.example.com (never production)
+- Environments:
+  - staging (test): https://staging.example.com — reset before each journey: `npm run db:seed`
+  - prod (production): https://app.example.com — separate session, no reset, data prefixed `vie-`
 - Driver: browser (Playwright)
-- Data reset, before each journey: `npm run db:seed`
 - Forbidden actions: real card payments, emails to non-`@test.local` addresses
 - Stubbed services: Stripe (test mode), email (Mailpit)
 - Accounts:
