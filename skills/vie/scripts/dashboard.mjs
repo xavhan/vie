@@ -232,8 +232,10 @@ function journeyTip(j) {
 // Metro map: one row per journey. A step shared by several journeys (same S- id) sits in the
 // same column on every row that uses it: an interchange, white circles joined by a connector.
 // Ordinary stations are ticks in the line colour.
-function renderMap(js, colorOf, F) {
-  const DY = js.length > 10 ? 70 : 78, PX = 200, PY = 70;
+function renderMap(js, colorOf, F, availH) {
+  // Rows tighten to fit the window height; when dense, only interchanges keep a written label
+  // (every station still has its tooltip).
+  const PX = 200, PY = 56, DY = Math.max(34, Math.min(78, (availH - PY - 40) / Math.max(js.length - 1, 1))), dense = DY < 60, BR = Math.min(14, DY / 2 - 5);
   const nodes = new Map();
   const seqs = js.map((j, row) => { const seen = new Set(); return (j.steps ?? []).map((s, i) => {
     let k = stepId(s) || j.id + '#' + i;
@@ -284,8 +286,8 @@ function renderMap(js, colorOf, F) {
     if (j.setup.length) { const g = worst(j.setup.map(s => s.status)), gc = STATUS_COLOR[g] ?? 'var(--muted)';
       badges += '<rect data-tip="' + esc('<b>Setup</b>' + j.setup.map(s => '<div>' + esc(s.label) + ' — ' + esc(s.status) + '</div>').join('')) + '" x="' + (x0 + 24) + '" y="' + (y - 6) + '" width="12" height="12" rx="2" fill="' + (g === 'pending' ? 'var(--card)' : gc) + '" stroke="' + gc + '" stroke-width="2"/>'; }
     badges += '<g class="badge ' + esc(j.status) + '" tabindex="0" data-tip="' + esc(journeyTip(j)) + '">' +
-      (STATUS_COLOR[j.status] ? '<circle cx="' + x0 + '" cy="' + y + '" r="18" fill="none" stroke="' + STATUS_COLOR[j.status] + '" stroke-width="3"/>' : '') +
-      '<circle cx="' + x0 + '" cy="' + y + '" r="14" fill="' + c + '"/>' +
+      (STATUS_COLOR[j.status] ? '<circle cx="' + x0 + '" cy="' + y + '" r="' + (BR + 4) + '" fill="none" stroke="' + STATUS_COLOR[j.status] + '" stroke-width="3"/>' : '') +
+      '<circle cx="' + x0 + '" cy="' + y + '" r="' + BR + '" fill="' + c + '"/>' +
       '<text x="' + x0 + '" y="' + (y + 4) + '" text-anchor="middle" style="fill:' + ink(c) + '">' + esc(num(j)) + '</text></g>';
   });
 
@@ -309,12 +311,14 @@ function renderMap(js, colorOf, F) {
     // One label per station, on the top row that uses it; above or below the line on alternate
     // columns, so neighbouring labels never collide and can be twice as long.
     const first = n.uses.reduce((a, b) => a.row <= b.row ? a : b), above = n.x % 2 === 1;
-    const max = Math.max(10, Math.floor((2 * DX - 16) / 6.3));
+    const max = Math.max(8, Math.floor(((dense ? 1 : 2) * DX - 14) / 6.6));
     const text = n.label.length > max ? n.label.slice(0, max - 1) + '…' : n.label;
-    const ly = Y(first.row) + (above ? -22 : 26), running = n.uses.some(u => u.s.status === 'running');
-    labels += '<text x="' + x + '" y="' + ly + '" text-anchor="middle" class="' + (shared ? 'ilbl' : '') + (running ? ' run' : '') + '">' + esc(text) + '</text>';
+    const ly = dense ? Y(first.row) - 14 : Y(first.row) + (above ? -22 : 26), running = n.uses.some(u => u.s.status === 'running');
+    if (!dense || shared) labels += '<text x="' + x + '" y="' + ly + '" text-anchor="middle" class="' + (shared ? 'ilbl' : '') + (running ? ' run' : '') + '">' + esc(text) + '</text>';
   });
-  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + zones + links + segs + stations + labels + badges + '</svg>';
+  // Still taller than the window: scale the whole map down to fit.
+  const k = Math.min(1, availH / H);
+  return '<svg width="' + W * k + '" height="' + H * k + '" viewBox="0 0 ' + W + ' ' + H + '">' + zones + links + segs + stations + labels + badges + '</svg>';
 }
 
 new EventSource('/events').onmessage = e => { lastData = e.data; render(e.data); };
@@ -336,7 +340,9 @@ function render(data) {
   // Map follows domain order, so journeys of a domain sit on neighbouring rows.
   const byDomain = {};
   js.forEach(j => (byDomain[j.domain ?? '—'] ??= []).push(j));
-  document.getElementById('map').innerHTML = setupStrip(js) + renderMap(Object.values(byDomain).flat(), colorOf, F);
+  const m = document.getElementById('map'), strip = setupStrip(js);
+  const availH = Math.max(260, innerHeight - (m.getBoundingClientRect().top + scrollY) - (strip ? 44 : 0) - 16);
+  m.innerHTML = strip + renderMap(Object.values(byDomain).flat(), colorOf, F, availH);
   document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2><div class="grid">' + list.map(j => { const c = colorOf[j.id]; return (
     '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '">' +
       '<div class="head" data-tip="' + esc(journeyTip(j)) + '"><span class="num">' + esc(num(j)) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
