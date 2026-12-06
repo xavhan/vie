@@ -128,6 +128,11 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
   .pulse{animation:ping 1.2s ease-out infinite}
   .badge.running{animation:blink 1.2s ease-in-out infinite}
 }
+.setup-strip{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.7rem 1rem .2rem;font-size:12px;color:var(--soft)}
+.setup-strip b{text-transform:uppercase;letter-spacing:.08em;font-size:10px;margin-right:.3rem}
+.st.setup .dot{width:14px;height:14px;border-width:3px;margin-top:4px}
+.st.setup .lbl{font-style:italic}
+.st.after-setup:before{background:repeating-linear-gradient(90deg,var(--muted) 0 5px,transparent 5px 9px)!important}
 .legend{margin-top:2rem;font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:1.2rem}
 @media (prefers-reduced-motion:no-preference){
   .is-live .live,.journey.running .num,.st.running .dot{animation:blink 1.2s ease-in-out infinite}
@@ -142,7 +147,7 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 <button id="p" type="button">Pause animations</button></span></header>
 <div id="map"></div>
 <main id="d"></main>
-<div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared by several journeys</span>
+<div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared by several journeys</span><span>▪ setup (log in…), played before the journey</span>
 <span><span class="f">A-1</span> business finding</span><span><span class="f cosmetic">A-2</span> cosmetic</span><span><span class="f flaky">A-3</span> flaky</span></div>
 <script>
 const PALETTE = ['#FFCD00','#003CA6','#CF009E','#FF7E2E','#6ECA97','#837902','#FA9ABA','#6EC4E8','#B6BD00','#C9910D','#007852','#62259D','#704B1C','#E19BDF'];
@@ -151,6 +156,26 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(
 const stepId = s => (String(s.label).match(/^S-[0-9]+/) || [])[0];
 const num = j => String(j.id).replace(/^J-0*/, '');
 const GLYPH = { ko: '✕', blocked: '!' };
+const worst = sts => ['ko', 'blocked', 'running', 'pending', 'ok'].find(x => sts.includes(x)) ?? 'ok';
+// Setup (log in…) is drawn apart from the map. Runs written before setup existed: a step that
+// opens at least 75% of the journeys is treated as setup.
+function withSetup(js) {
+  const first = {};
+  js.forEach(j => { const id = j.steps?.[0] && stepId(j.steps[0]); if (id) first[id] = (first[id] ?? 0) + 1; });
+  const auto = Object.keys(first).find(id => js.length >= 3 && first[id] >= Math.ceil(js.length * 0.75));
+  return js.map(j => {
+    const steps = j.steps ?? [], moved = auto && steps[0] && stepId(steps[0]) === auto;
+    return { ...j, setup: [...(j.setup ?? []), ...(moved ? [steps[0]] : [])], steps: moved ? steps.slice(1) : steps };
+  });
+}
+function setupStrip(js) {
+  const by = new Map();
+  js.forEach(j => j.setup.forEach(s => { const k = stepId(s) || s.label; if (!by.has(k)) by.set(k, { label: s.label, sts: [] }); by.get(k).sts.push(s.status); }));
+  if (!by.size) return '';
+  const ICON = { ok: '✔', ko: '✕', blocked: '!', running: '●', pending: '○' };
+  return '<div class="setup-strip"><b>Setup</b>' + [...by.values()].map(x => '<span class="pill ' + worst(x.sts) + '">' + esc(x.label) + ' ' +
+    ['ok', 'running', 'pending', 'ko', 'blocked'].filter(st => x.sts.includes(st)).map(st => ICON[st] + ' ' + x.sts.filter(y => y === st).length).join(' · ') + '</span>').join('') + '</div>';
+}
 const STATUS_COLOR = { ok: 'var(--ok)', 'ok-findings': 'var(--cosm)', ko: 'var(--ko)', blocked: 'var(--blocked)', running: 'var(--run)' };
 const FIND_COLOR = { business: 'var(--ko)', cosmetic: 'var(--cosm)' };
 
@@ -218,6 +243,8 @@ function renderMap(js, colorOf, F) {
     while (done < steps.length && steps[done].status !== 'pending' && steps[done].status !== 'running') done++;
     const poly = (cls, list) => list.length > 1 ? '<polyline class="seg ' + cls + '" stroke="' + c + '" points="' + list.map(x => x + ',' + y).join(' ') + '"/>' : '';
     segs += poly('todo', [x0, ...xs]) + poly('', [x0, ...xs.slice(0, done)]);
+    if (j.setup.length) { const g = worst(j.setup.map(s => s.status)), gc = STATUS_COLOR[g] ?? 'var(--muted)';
+      badges += '<rect x="' + (x0 + 24) + '" y="' + (y - 6) + '" width="12" height="12" rx="2" fill="' + (g === 'pending' ? 'var(--card)' : gc) + '" stroke="' + gc + '" stroke-width="2"><title>' + esc('Setup: ' + j.setup.map(s => s.label + ' — ' + s.status).join(', ')) + '</title></rect>'; }
     badges += '<g class="badge ' + esc(j.status) + '"><title>' + esc(j.id + ' · ' + j.title + ' — ' + j.status + (j.verdict ? ' — ' + j.verdict : '') + (j.maintenance ? ' — ⚠ ' + j.maintenance : '')) + '</title>' +
       (STATUS_COLOR[j.status] ? '<circle cx="' + x0 + '" cy="' + y + '" r="17" fill="none" stroke="' + STATUS_COLOR[j.status] + '" stroke-width="3"/>' : '') +
       '<circle cx="' + x0 + '" cy="' + y + '" r="13" fill="' + c + '"/>' +
@@ -255,7 +282,7 @@ function renderMap(js, colorOf, F) {
 new EventSource('/events').onmessage = e => { lastData = e.data; render(e.data); };
 
 function render(data) {
-  const r = JSON.parse(data), js = r.journeys ?? [], fs = r.findings ?? [];
+  const r = JSON.parse(data), js = withSetup(r.journeys ?? []), fs = r.findings ?? [];
   const F = Object.fromEntries(fs.map(f => [f.id, f]));
   const colorOf = Object.fromEntries(js.map((j, i) => [j.id, PALETTE[i % PALETTE.length]]));
   const lines = {};
@@ -271,7 +298,7 @@ function render(data) {
   // Map follows domain order, so journeys of a domain sit on neighbouring rows.
   const byDomain = {};
   js.forEach(j => (byDomain[j.domain ?? '—'] ??= []).push(j));
-  document.getElementById('map').innerHTML = renderMap(Object.values(byDomain).flat(), colorOf, F);
+  document.getElementById('map').innerHTML = setupStrip(js) + renderMap(Object.values(byDomain).flat(), colorOf, F);
   document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2><div class="grid">' + list.map(j => { const c = colorOf[j.id]; return (
     '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '" title="' + esc([j.verdict, j.maintenance && '⚠ ' + j.maintenance].filter(Boolean).join(' — ')) + '">' +
       '<div class="head"><span class="num">' + esc(num(j)) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
@@ -279,11 +306,11 @@ function render(data) {
       '<span class="pill ' + esc(j.status) + '">' + esc(j.status) + '</span></div>' +
       (j.verdict ? '<div class="note">' + esc(j.verdict) + '</div>' : '') +
       (j.maintenance ? '<div class="note">⚠ ' + esc(j.maintenance) + '</div>' : '') +
-      '<div class="line">' + (j.steps ?? []).map(s => {
-        const id = stepId(s), others = id ? [...lines[id]].filter(x => x !== j.id) : [];
+      '<div class="line">' + [...j.setup.map(s => ({ ...s, setup: true })), ...j.steps].map((s, i, all) => {
+        const id = stepId(s), others = !s.setup && id && lines[id] ? [...lines[id]].filter(x => x !== j.id) : [];
         const tags = (s.findings ?? []).map(fid => { const f = F[fid] ?? {};
           return '<span class="f ' + esc(f.category) + (f.state === 'flaky' ? ' flaky' : '') + '" title="' + esc([f.category, f.severity, f.state, f.symptom].filter(Boolean).join(' · ')) + '">' + esc(fid) + '</span>'; }).join('');
-        return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + '" title="' + esc(s.label + (others.length ? ' — interchange with ' + others.join(', ') : '')) + '">' +
+        return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + (s.setup ? ' setup' : '') + (!s.setup && i && all[i - 1].setup ? ' after-setup' : '') + '" title="' + esc(s.label + (others.length ? ' — interchange with ' + others.join(', ') : '')) + '">' +
           (tags ? '<div class="fs">' + tags + '</div>' : '') +
           '<span class="dot">' + (GLYPH[s.status] ?? '') + '</span><span class="lbl">' + esc(s.label) + '</span></div>';
       }).join('') + '</div></section>'); }).join('') + '</div>').join('');

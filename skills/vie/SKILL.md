@@ -75,6 +75,7 @@ Write journeys in `vie/journeys/` and reusable steps in `vie/steps/`.
 - Every journey is **isolated**, so journeys can run in parallel. It declares its **preconditions** and creates the data it needs in its first steps, named `vie-<J-id>-…` so it is recognizable and never collides with another journey's data. It never relies on another journey.
 - A journey that changes **shared state** (a global setting, data other journeys read) is marked `exclusive: true`: it runs alone.
 - Every critical goal gets a **nominal** journey and at least one **negative** journey: a forbidden role, an invalid input, a cancellation, an empty state. A negative journey succeeds when the app refuses correctly.
+- **Setup is not a journey step.** A step that only brings the persona to the starting point (log in, pick the workspace) and that most journeys need goes in the journey's `Setup:` line, not in its numbered steps. It is played before the steps, but it is not part of the journey: give it its own nominal and negative journeys instead (a valid login, a wrong password).
 - An action that appears in two journeys becomes a step. Steps take parameters: `[[S-012-pay]] method=card`.
 - `→ cue:` lines express intent. They are cues, not assertions.
 - Assign IDs per the Identifiers section. New journeys are `draft`.
@@ -116,7 +117,7 @@ From the first navigation, it captures **console errors** and **failed requests*
 
 - `ok`: every goal clause is met, no finding.
 - `ok-findings`: every goal clause is met, at least one finding.
-- `ko`: at least one goal clause is not met, because of the app.
+- `ko`: at least one goal clause is not met, because of the app. This includes a setup step that fails because of the app: record the finding on the setup step, once, and the journeys that depend on it are `ko`.
 - `blocked`: the journey could not be played to the end because of the **test or its environment**: environment down, wrong credentials, a forbidden action required, a step that no longer matches the UI. A blocked journey produces no finding and no ticket: it produces a **maintenance** note (what to fix in the journey, the config or the environment).
 
 The verdict lists every goal clause, met or not, each with its **evidence**: screenshot, response excerpt or value read. A clause without evidence is not met.

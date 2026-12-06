@@ -49,18 +49,19 @@ status: validated       # draft | validated
 exclusive: false        # true: changes shared state, runs alone
 retired: false
 ---
+**Setup:** [[S-001-log-in]] persona=buyer
+
 **Preconditions:** the catalog contains at least one chair. Creates its own buyer cart, named `vie-J-007-…`.
 
 **Business goal:**
 - [R-01] the order is listed in the buyer's history, with an amount equal to the cart total
 - [R-04] the order's status is "Paid"
 
-1. [[S-001-log-in]] persona=buyer
-2. [[S-004-search-product]] term="chair"
-3. Add the first chair to the cart
+1. [[S-004-search-product]] term="chair"
+2. Add the first chair to the cart
    → cue: cart = 1 item
-4. [[S-012-pay]] method=card
-5. Open order history
+3. [[S-012-pay]] method=card
+4. Open order history
 ```
 
 A negative journey states the expected refusal as its goal:
@@ -112,8 +113,11 @@ One writer per file: the orchestrator writes `run.json`, each journey agent writ
     { "rule": "R-01", "met": false, "evidence": "J-007-history.png: $45.60 vs cart $42.00" }
   ],
   "maintenance": "",
+  "setup": [
+    { "label": "S-001 Log in", "status": "ok", "findings": [] }
+  ],
   "steps": [
-    { "label": "S-001 Log in", "status": "ok", "findings": [] },
+    { "label": "S-004 Search product", "status": "ok", "findings": [] },
     { "label": "S-012 Pay", "status": "running", "findings": ["J-007.1"] }
   ],
   "observed": [
