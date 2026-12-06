@@ -117,7 +117,8 @@ One writer per file: the orchestrator writes `run.json`, each journey agent writ
     { "label": "S-001 Log in", "status": "ok", "findings": [] }
   ],
   "steps": [
-    { "label": "S-004 Search product", "status": "ok", "findings": [] },
+    { "label": "S-004 Search product", "status": "ok", "findings": [],
+      "note": "Searched \"chair\": 12 results, first one in stock", "evidence": "J-007-search.png" },
     { "label": "S-012 Pay", "status": "running", "findings": ["J-007.1"] }
   ],
   "observed": [
@@ -130,7 +131,7 @@ One writer per file: the orchestrator writes `run.json`, each journey agent writ
 At wrap-up the orchestrator assigns `A-` IDs and rewrites provisional IDs in the journey files and in `run.json` `findings`.
 
 - Journey `status`: `pending | running | ok | ok-findings | ko | blocked`.
-- Step `status`: `pending | running | ok | ko | blocked`.
+- Step `status`: `pending | running | ok | ko | blocked`. Optional `note` (one line: what the step did or saw) and `evidence` (file or excerpt) are shown on hover in the dashboard.
 - Run `status`: `running | done`.
 - Finding `state` in this run: `open | flaky`.
 - A step label starting with an `S-` ID is drawn as an interchange on the dashboard when other journeys share it.

@@ -101,7 +101,7 @@ Present the suite as a table: ID, title, kind (nominal / negative), domain, pers
    - Each journey gets a fresh subagent and its own browser session. Give it the journey, its steps, the persona, `config.md`, the rules the goal cites, the glossary and the Observation section below — and no source code: it plays a user.
    - `exclusive` journeys run afterwards, alone, one after another; in a `test` environment, reset data before each one.
    - If you cannot spawn subagents, play the journeys one after another.
-   - **One writer per file.** A journey agent writes only `runs/<timestamp>/J-007.json`, rewritten whole at every step. The orchestrator writes only `run.json`. The dashboard merges them.
+   - **One writer per file.** A journey agent writes only `runs/<timestamp>/J-007.json`, rewritten whole at every step, with a one-line `note` of what each step did or saw and its `evidence`. The orchestrator writes only `run.json`. The dashboard merges them.
    - A journey agent gives each finding a provisional ID (`J-007.1`, `J-007.2`…). Only the orchestrator assigns `A-` IDs, at wrap-up.
 6. Once every journey has a final status, do the Wrap-up, then set `run.json` to `done`.
 

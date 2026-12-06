@@ -109,12 +109,18 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 .map #map{display:block}
 #map svg{display:block;max-width:100%;height:auto}
 #map text{font:11px system-ui,sans-serif;fill:var(--soft)}
-#map .corridor{fill:var(--fg);opacity:.85}
+#map .link{fill:var(--card);stroke:var(--fg);stroke-width:2.5}
 #map .ilbl{font-weight:700;fill:var(--fg)}
+#map .run{fill:var(--run);font-weight:700}
+#map .stn,#map .badge,#map [data-tip]{cursor:help;outline:none}
+#map .stn:hover circle[fill=transparent],#map .stn:focus circle[fill=transparent]{fill:var(--fg);fill-opacity:.08}
+#tip{position:fixed;z-index:10;display:none;pointer-events:none;max-width:24rem;background:var(--card);color:var(--fg);border:1px solid var(--muted);border-radius:10px;padding:.6rem .8rem;font-size:12px;line-height:1.45;box-shadow:0 6px 24px #0003}
+#tip .tj{color:var(--soft);margin:.1rem 0 .35rem}#tip p{margin:.4rem 0 0}#tip .te{color:var(--soft)}#tip ul{margin:.4rem 0 0;padding-left:1rem}
+#tip .tf{font-weight:700;padding:0 4px;border-radius:4px;color:#fff;background:var(--soft)}#tip .tf.business{background:var(--ko)}#tip .tf.cosmetic{background:var(--cosm);color:#1c1c1c}
 #map .zone{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;fill:var(--soft)}
 #map .glyph{fill:#fff;font-weight:800;font-size:10px}
 #map .badge text{font-weight:800;font-size:12px}
-.seg{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.seg{fill:none;stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
 .seg.todo{opacity:.3}
 #map text{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
 #map .badge text,#map .glyph{stroke:none}
@@ -145,7 +151,7 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 <header><h1><span class="live"></span><span id="t">vie — waiting for run.json…</span></h1><span id="c"></span>
 <span class="tools"><span class="views"><button type="button" data-v="map">Map</button><button type="button" data-v="lines">Lines</button><button type="button" data-v="compact">Compact</button></span>
 <button id="p" type="button">Pause animations</button></span></header>
-<div id="map"></div>
+<div id="map"></div><div id="tip" role="tooltip"></div>
 <main id="d"></main>
 <div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared by several journeys</span><span>▪ setup (log in…), played before the journey</span>
 <span><span class="f">A-1</span> business finding</span><span><span class="f cosmetic">A-2</span> cosmetic</span><span><span class="f flaky">A-3</span> flaky</span></div>
@@ -179,6 +185,13 @@ function setupStrip(js) {
 const STATUS_COLOR = { ok: 'var(--ok)', 'ok-findings': 'var(--cosm)', ko: 'var(--ko)', blocked: 'var(--blocked)', running: 'var(--run)' };
 const FIND_COLOR = { business: 'var(--ko)', cosmetic: 'var(--cosm)' };
 
+const tip = document.getElementById('tip');
+const showTip = el => { const t = el && el.closest && el.closest('[data-tip]'); if (!t) { tip.style.display = 'none'; return null; } tip.innerHTML = t.dataset.tip; tip.style.display = 'block'; return t; };
+const placeTip = (cx, cy) => { tip.style.left = Math.max(8, Math.min(cx + 14, innerWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = (cy + 18 + tip.offsetHeight > innerHeight ? cy - tip.offsetHeight - 12 : cy + 18) + 'px'; };
+document.addEventListener('mouseover', e => showTip(e.target));
+document.addEventListener('mousemove', e => { if (tip.style.display === 'block') placeTip(e.clientX, e.clientY); });
+document.addEventListener('focusin', e => { const t = showTip(e.target); if (t) { const r = t.getBoundingClientRect(); placeTip(r.right, r.bottom); } });
+document.addEventListener('focusout', () => { tip.style.display = 'none'; });
 let lastData = null;
 const rerender = () => lastData && render(lastData);
 addEventListener('resize', rerender);
@@ -195,17 +208,39 @@ const setView = v => {
 viewBtns.forEach(b => b.onclick = () => setView(b.dataset.v));
 setView(localStorage.vieView || 'map');
 
+// Tooltip content (HTML, values escaped) for a station and for a journey.
+function stepTip(j, s, F, shared) {
+  const fs = (s.findings ?? []).map(id => { const f = F[id] ?? {};
+    return '<li><span class="tf ' + esc(f.category) + '">' + esc(id) + '</span> ' + esc([f.category, f.severity, f.state].filter(Boolean).join(' · ')) + (f.symptom ? '<br>' + esc(f.symptom) : '') + '</li>'; }).join('');
+  return '<b>' + esc(s.label) + '</b>' + (s.setup ? ' <i>(setup)</i>' : '') +
+    '<div class="tj">' + esc(j.id + ' · ' + j.title) + '</div>' +
+    '<span class="pill ' + esc(s.status) + '">' + esc(s.status) + '</span>' +
+    (s.note ? '<p>' + esc(s.note) + '</p>' : '') +
+    (s.evidence ? '<p class="te">📎 ' + esc(s.evidence) + '</p>' : '') +
+    (fs ? '<ul>' + fs + '</ul>' : '') +
+    (shared.length ? '<p class="te">⇄ shared with ' + esc(shared.join(', ')) + '</p>' : '');
+}
+function journeyTip(j) {
+  return '<b>' + esc(j.id + ' · ' + j.title) + '</b><div class="tj">' + esc([j.persona, j.kind, j.domain].filter(Boolean).join(' · ')) + '</div>' +
+    '<span class="pill ' + esc(j.status) + '">' + esc(j.status) + '</span>' +
+    (j.verdict ? '<p>' + esc(j.verdict) + '</p>' : '') +
+    ((j.clauses ?? []).length ? '<ul>' + j.clauses.map(c => '<li>' + (c.met ? '✔' : '✘') + ' ' + esc(c.rule) + (c.evidence ? ' — ' + esc(c.evidence) : '') + '</li>').join('') + '</ul>' : '') +
+    (j.maintenance ? '<p>⚠ ' + esc(j.maintenance) + '</p>' : '') +
+    (j.setup?.length ? '<p class="te">Setup: ' + esc(j.setup.map(s => s.label + ' ' + s.status).join(', ')) + '</p>' : '');
+}
+
 // Metro map: one row per journey. A step shared by several journeys (same S- id) sits in the
-// same column on every row that uses it, and a vertical interchange bar joins those stations.
+// same column on every row that uses it: an interchange, white circles joined by a connector.
+// Ordinary stations are ticks in the line colour.
 function renderMap(js, colorOf, F) {
-  const DY = 56, PX = 200, PY = 64;
+  const DY = js.length > 10 ? 70 : 78, PX = 200, PY = 70;
   const nodes = new Map();
   const seqs = js.map((j, row) => { const seen = new Set(); return (j.steps ?? []).map((s, i) => {
     let k = stepId(s) || j.id + '#' + i;
     if (seen.has(k)) k = j.id + '#' + i; // a step revisited by the same journey gets its own station
     seen.add(k);
     if (!nodes.has(k)) nodes.set(k, { k, label: s.label, uses: [], x: 0 });
-    nodes.get(k).uses.push({ j, row, s });
+    nodes.get(k).uses.push({ j, row, s, i });
     return k;
   }); });
   // Columns = longest path. Journeys may order shared steps differently, which makes cycles:
@@ -225,7 +260,7 @@ function renderMap(js, colorOf, F) {
   nodes.forEach(n => { maxX = Math.max(maxX, n.x); });
   // Fit columns to the available width; the SVG also scales down if it still overflows.
   const DX = Math.max(90, Math.min(200, ((document.getElementById('map').clientWidth || 1100) - PX - 120) / Math.max(maxX, 1)));
-  const W = PX + maxX * DX + 100, H = PY + Math.max(js.length - 1, 0) * DY + 44;
+  const W = PX + maxX * DX + 110, H = PY + Math.max(js.length - 1, 0) * DY + 50;
   const X = n => PX + n.x * DX, Y = row => PY + row * DY;
 
   // One background zone per domain, like districts on a city map.
@@ -234,7 +269,7 @@ function renderMap(js, colorOf, F) {
   const zones = doms.map((z, i) => { const y = i ? Y(z.from) - DY / 2 : 0, h = (i === doms.length - 1 ? H : Y(z.to) + DY / 2) - y;
     return '<rect x="0" y="' + y + '" width="' + W + '" height="' + h + '" fill="var(--zone' + (i % 2) + ')"/><text class="zone" x="16" y="' + (y + 18) + '">' + esc(z.d) + '</text>'; }).join('');
 
-  let segs = '', badges = '', inter = '', stations = '';
+  let segs = '', badges = '', links = '', stations = '', labels = '';
   js.forEach((j, row) => {
     const seq = seqs[row], c = colorOf[j.id], y = Y(row), x0 = PX - 70;
     if (!seq.length) return;
@@ -242,41 +277,44 @@ function renderMap(js, colorOf, F) {
     let done = 0;
     while (done < steps.length && steps[done].status !== 'pending' && steps[done].status !== 'running') done++;
     const poly = (cls, list) => list.length > 1 ? '<polyline class="seg ' + cls + '" stroke="' + c + '" points="' + list.map(x => x + ',' + y).join(' ') + '"/>' : '';
-    segs += poly('todo', [x0, ...xs]) + poly('', [x0, ...xs.slice(0, done)]);
+    const end = xs[xs.length - 1];
+    segs += poly('todo', [x0, ...xs]) + poly('', [x0, ...xs.slice(0, done)]) +
+      // terminus: a bar across the end of the line
+      '<rect x="' + (end - 3) + '" y="' + (y - 11) + '" width="6" height="22" rx="2" fill="' + c + '"' + (done < steps.length ? ' opacity=".35"' : '') + '/>';
     if (j.setup.length) { const g = worst(j.setup.map(s => s.status)), gc = STATUS_COLOR[g] ?? 'var(--muted)';
-      badges += '<rect x="' + (x0 + 24) + '" y="' + (y - 6) + '" width="12" height="12" rx="2" fill="' + (g === 'pending' ? 'var(--card)' : gc) + '" stroke="' + gc + '" stroke-width="2"><title>' + esc('Setup: ' + j.setup.map(s => s.label + ' — ' + s.status).join(', ')) + '</title></rect>'; }
-    badges += '<g class="badge ' + esc(j.status) + '"><title>' + esc(j.id + ' · ' + j.title + ' — ' + j.status + (j.verdict ? ' — ' + j.verdict : '') + (j.maintenance ? ' — ⚠ ' + j.maintenance : '')) + '</title>' +
-      (STATUS_COLOR[j.status] ? '<circle cx="' + x0 + '" cy="' + y + '" r="17" fill="none" stroke="' + STATUS_COLOR[j.status] + '" stroke-width="3"/>' : '') +
-      '<circle cx="' + x0 + '" cy="' + y + '" r="13" fill="' + c + '"/>' +
+      badges += '<rect data-tip="' + esc('<b>Setup</b>' + j.setup.map(s => '<div>' + esc(s.label) + ' — ' + esc(s.status) + '</div>').join('')) + '" x="' + (x0 + 24) + '" y="' + (y - 6) + '" width="12" height="12" rx="2" fill="' + (g === 'pending' ? 'var(--card)' : gc) + '" stroke="' + gc + '" stroke-width="2"/>'; }
+    badges += '<g class="badge ' + esc(j.status) + '" tabindex="0" data-tip="' + esc(journeyTip(j)) + '">' +
+      (STATUS_COLOR[j.status] ? '<circle cx="' + x0 + '" cy="' + y + '" r="18" fill="none" stroke="' + STATUS_COLOR[j.status] + '" stroke-width="3"/>' : '') +
+      '<circle cx="' + x0 + '" cy="' + y + '" r="14" fill="' + c + '"/>' +
       '<text x="' + x0 + '" y="' + (y + 4) + '" text-anchor="middle" style="fill:' + ink(c) + '">' + esc(num(j)) + '</text></g>';
   });
 
   nodes.forEach(n => {
     const x = X(n), shared = n.uses.length > 1, rows = n.uses.map(u => u.row);
     const top = Y(Math.min(...rows)), bot = Y(Math.max(...rows));
-    if (shared) inter += '<rect class="corridor" x="' + (x - 3) + '" y="' + top + '" width="6" height="' + (bot - top) + '" rx="3"><title>' + esc(n.label + ' — shared by ' + n.uses.map(u => u.j.id).join(', ')) + '</title></rect>';
+    if (shared) links += '<rect class="link" x="' + (x - 6) + '" y="' + top + '" width="12" height="' + (bot - top) + '" rx="6"/>';
     n.uses.forEach(u => {
-      const y = Y(u.row), st = u.s.status, c = colorOf[u.j.id];
-      const fill = st === 'ko' ? 'var(--ko)' : st === 'blocked' ? 'var(--blocked)' : st === 'ok' && !shared ? c : 'var(--card)';
-      const stroke = st === 'ko' ? 'var(--ko)' : st === 'blocked' ? 'var(--blocked)' : st === 'running' ? 'var(--run)' : st === 'pending' ? 'var(--muted)' : shared ? 'var(--fg)' : c;
-      const w = shared ? 22 : 16;
-      const shape = cls => '<rect class="' + cls + '" x="' + (x - w / 2) + '" y="' + (y - 8) + '" width="' + w + '" height="16" rx="8"';
+      const y = Y(u.row), st = u.s.status, c = colorOf[u.j.id], others = n.uses.filter(v => v !== u).map(v => v.j.id);
+      let mark;
+      if (st === 'ko' || st === 'blocked') mark = '<circle cx="' + x + '" cy="' + y + '" r="9" fill="var(--' + st + ')"/><text class="glyph" x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle">' + GLYPH[st] + '</text>';
+      else if (st === 'running') mark = '<circle cx="' + x + '" cy="' + y + '" r="9" fill="var(--card)" stroke="var(--run)" stroke-width="4"/><circle class="pulse" cx="' + x + '" cy="' + y + '" r="9"/>';
+      else if (shared) mark = '<circle cx="' + x + '" cy="' + y + '" r="8" fill="var(--card)" stroke="var(--fg)" stroke-width="3"' + (st === 'pending' ? ' stroke-opacity=".45"' : '') + '/>';
+      else mark = '<rect x="' + (x - 2.5) + '" y="' + (y - 2) + '" width="5" height="13" fill="' + c + '"' + (st === 'pending' ? ' opacity=".4"' : '') + '/>';
       const ids = u.s.findings ?? [];
-      stations += '<g><title>' + esc(u.j.id + ' · ' + n.label + ' — ' + st + (shared ? ' — shared by ' + n.uses.map(v => v.j.id).join(', ') : '')) + '</title>' +
-        shape('') + ' fill="' + fill + '" stroke="' + stroke + '" stroke-width="3.5"/>' +
-        (st === 'running' ? shape('pulse') + '/>' : '') +
-        (GLYPH[st] ? '<text class="glyph" x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle">' + GLYPH[st] + '</text>' : '') +
-        ids.map((id, i) => { const f = F[id] ?? {}, fx = x + (i - (ids.length - 1) / 2) * 10, flaky = f.state === 'flaky';
-          return '<circle cx="' + fx + '" cy="' + (y - 15) + '" r="4" fill="' + (flaky ? 'none' : FIND_COLOR[f.category] ?? 'var(--soft)') + '"' +
-            (flaky ? ' stroke="var(--soft)" stroke-dasharray="2 2"' : '') + '><title>' + esc([id, f.category, f.severity, f.state, f.symptom].filter(Boolean).join(' · ')) + '</title></circle>'; }).join('') +
+      stations += '<g class="stn" tabindex="0" data-tip="' + esc(stepTip(u.j, u.s, F, others)) + '"><circle cx="' + x + '" cy="' + y + '" r="14" fill="transparent"/>' + mark +
+        ids.map((id, i) => { const f = F[id] ?? {}, fx = x + (i - (ids.length - 1) / 2) * 9, flaky = f.state === 'flaky';
+          return '<circle cx="' + fx + '" cy="' + (y - 15) + '" r="3.5" fill="' + (flaky ? 'none' : FIND_COLOR[f.category] ?? 'var(--soft)') + '"' + (flaky ? ' stroke="var(--soft)" stroke-dasharray="2 2"' : '') + '/>'; }).join('') +
         '</g>';
     });
-    // Label once: under a single station, above the top of an interchange.
-    const max = Math.max(8, Math.floor((DX - 10) / 6.3)), ly = shared ? top - 22 : bot + 22, short = n.label.length > max ? n.label.slice(0, max - 1) + '…' : n.label;
-    const running = n.uses.some(u => u.s.status === 'running');
-    stations += '<text x="' + x + '" y="' + ly + '" text-anchor="middle"' + (shared ? ' class="ilbl"' : '') + (running ? ' style="fill:var(--run);font-weight:700"' : '') + '>' + esc(short) + '</text>';
+    // One label per station, on the top row that uses it; above or below the line on alternate
+    // columns, so neighbouring labels never collide and can be twice as long.
+    const first = n.uses.reduce((a, b) => a.row <= b.row ? a : b), above = n.x % 2 === 1;
+    const max = Math.max(10, Math.floor((2 * DX - 16) / 6.3));
+    const text = n.label.length > max ? n.label.slice(0, max - 1) + '…' : n.label;
+    const ly = Y(first.row) + (above ? -22 : 26), running = n.uses.some(u => u.s.status === 'running');
+    labels += '<text x="' + x + '" y="' + ly + '" text-anchor="middle" class="' + (shared ? 'ilbl' : '') + (running ? ' run' : '') + '">' + esc(text) + '</text>';
   });
-  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + zones + inter + segs + stations + badges + '</svg>';
+  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + zones + links + segs + stations + labels + badges + '</svg>';
 }
 
 new EventSource('/events').onmessage = e => { lastData = e.data; render(e.data); };
@@ -300,8 +338,8 @@ function render(data) {
   js.forEach(j => (byDomain[j.domain ?? '—'] ??= []).push(j));
   document.getElementById('map').innerHTML = setupStrip(js) + renderMap(Object.values(byDomain).flat(), colorOf, F);
   document.getElementById('d').innerHTML = Object.entries(byDomain).map(([dom, list]) => '<h2>' + esc(dom) + '</h2><div class="grid">' + list.map(j => { const c = colorOf[j.id]; return (
-    '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '" title="' + esc([j.verdict, j.maintenance && '⚠ ' + j.maintenance].filter(Boolean).join(' — ')) + '">' +
-      '<div class="head"><span class="num">' + esc(num(j)) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
+    '<section class="journey ' + esc(j.status) + '" style="--c:' + c + ';--ink:' + ink(c) + '">' +
+      '<div class="head" data-tip="' + esc(journeyTip(j)) + '"><span class="num">' + esc(num(j)) + '</span><div><div class="title">' + esc(j.id) + ' · ' + esc(j.title) + '</div>' +
       '<div class="sub">' + esc(j.persona) + (j.kind ? ' · ' + esc(j.kind) : '') + '</div></div>' +
       '<span class="pill ' + esc(j.status) + '">' + esc(j.status) + '</span></div>' +
       (j.verdict ? '<div class="note">' + esc(j.verdict) + '</div>' : '') +
@@ -310,7 +348,7 @@ function render(data) {
         const id = stepId(s), others = !s.setup && id && lines[id] ? [...lines[id]].filter(x => x !== j.id) : [];
         const tags = (s.findings ?? []).map(fid => { const f = F[fid] ?? {};
           return '<span class="f ' + esc(f.category) + (f.state === 'flaky' ? ' flaky' : '') + '" title="' + esc([f.category, f.severity, f.state, f.symptom].filter(Boolean).join(' · ')) + '">' + esc(fid) + '</span>'; }).join('');
-        return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + (s.setup ? ' setup' : '') + (!s.setup && i && all[i - 1].setup ? ' after-setup' : '') + '" title="' + esc(s.label + (others.length ? ' — interchange with ' + others.join(', ') : '')) + '">' +
+        return '<div class="st ' + esc(s.status) + (others.length ? ' inter' : '') + (s.setup ? ' setup' : '') + (!s.setup && i && all[i - 1].setup ? ' after-setup' : '') + '" data-tip="' + esc(stepTip(j, s, F, others)) + '">' +
           (tags ? '<div class="fs">' + tags + '</div>' : '') +
           '<span class="dot">' + (GLYPH[s.status] ?? '') + '</span><span class="lbl">' + esc(s.label) + '</span></div>';
       }).join('') + '</div></section>'); }).join('') + '</div>').join('');
