@@ -1,0 +1,39 @@
+{
+ "id": "J-006",
+ "status": "running",
+ "verdict": "",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-040 Check stock",
+   "status": "ok",
+   "findings": [],
+   "note": "Stock read on product page",
+   "evidence": "J-006-1.png"
+  },
+  {
+   "label": "Order from supplier",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Receive the delivery",
+   "status": "running",
+   "findings": []
+  },
+  {
+   "label": "Read stock again",
+   "status": "pending",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as manager"
+  }
+ ]
+}

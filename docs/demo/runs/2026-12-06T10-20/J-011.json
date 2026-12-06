@@ -1,0 +1,24 @@
+{
+ "id": "J-011",
+ "status": "pending",
+ "verdict": "",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "Open the shop",
+   "status": "pending",
+   "findings": []
+  },
+  {
+   "label": "Type a wrong password",
+   "status": "pending",
+   "findings": []
+  },
+  {
+   "label": "Stay logged out",
+   "status": "pending",
+   "findings": []
+  }
+ ],
+ "observed": []
+}

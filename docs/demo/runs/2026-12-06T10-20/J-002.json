@@ -1,0 +1,63 @@
+{
+ "id": "J-002",
+ "status": "ko",
+ "verdict": "R-03 ✘ coupon applied twice on the total",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-004 Search product",
+   "status": "ok",
+   "findings": [],
+   "note": "Searched \"chair\": 12 results",
+   "evidence": "J-002-1.png"
+  },
+  {
+   "label": "S-005 Add to cart",
+   "status": "ok",
+   "findings": [],
+   "note": "Cart shows 1 item",
+   "evidence": "J-002-2.png"
+  },
+  {
+   "label": "Apply coupon SPRING10",
+   "status": "ko",
+   "findings": [
+    "J-002.1"
+   ],
+   "note": "Coupon accepted, -10 %",
+   "evidence": "J-002-3.png"
+  },
+  {
+   "label": "S-012 Pay",
+   "status": "ok",
+   "findings": [],
+   "note": "Paid with test card 4242",
+   "evidence": "J-002-4.png"
+  },
+  {
+   "label": "S-013 Open order history",
+   "status": "ok",
+   "findings": [],
+   "note": "Order listed at the cart total",
+   "evidence": "J-002-5.png"
+  }
+ ],
+ "observed": [
+  {
+   "id": "J-002.1",
+   "category": "business",
+   "severity": "critical",
+   "state": "open",
+   "symptom": "Coupon SPRING10 is applied twice",
+   "evidence": "J-002.1.png"
+  }
+ ],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}

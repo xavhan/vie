@@ -1,0 +1,24 @@
+{
+ "id": "J-010",
+ "status": "ok",
+ "verdict": "R-01 ✔ cart kept after login",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "Open the shop",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "See the saved cart",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": []
+}

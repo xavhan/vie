@@ -1,0 +1,34 @@
+{
+ "id": "J-005",
+ "status": "blocked",
+ "verdict": "",
+ "maintenance": "Refund button moved into a menu: update the step",
+ "steps": [
+  {
+   "label": "S-030 Open order",
+   "status": "ok",
+   "findings": [],
+   "note": "Order page opens",
+   "evidence": "J-005-1.png"
+  },
+  {
+   "label": "Refund the order",
+   "status": "blocked",
+   "findings": []
+  },
+  {
+   "label": "S-040 Check stock",
+   "status": "pending",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as manager"
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "id": "J-009",
+ "status": "ok",
+ "verdict": "R-10 ✔ refund line present",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-020 Export invoices",
+   "status": "ok",
+   "findings": [],
+   "note": "CSV export generated",
+   "evidence": "J-009-1.png"
+  },
+  {
+   "label": "Find the refund line",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as accountant"
+  }
+ ]
+}

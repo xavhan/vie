@@ -1,0 +1,41 @@
+{
+ "id": "J-004",
+ "status": "ok",
+ "verdict": "R-05 ✔ delivery date shown",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-013 Open order history",
+   "status": "ok",
+   "findings": [],
+   "note": "Order listed at the cart total",
+   "evidence": "J-004-1.png"
+  },
+  {
+   "label": "S-030 Open order",
+   "status": "ok",
+   "findings": [],
+   "note": "Order page opens",
+   "evidence": "J-004-2.png"
+  },
+  {
+   "label": "Open tracking",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Read delivery date",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}

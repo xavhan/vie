@@ -1,0 +1,27 @@
+{
+ "id": "J-009",
+ "status": "blocked",
+ "verdict": "",
+ "maintenance": "Accountant password expired",
+ "steps": [
+  {
+   "label": "S-020 Export invoices",
+   "status": "pending",
+   "findings": []
+  },
+  {
+   "label": "Find the refund line",
+   "status": "pending",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "blocked",
+   "findings": [],
+   "note": "Logged in as accountant"
+  }
+ ]
+}

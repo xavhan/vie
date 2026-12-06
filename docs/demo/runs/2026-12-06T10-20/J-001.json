@@ -1,0 +1,45 @@
+{
+ "id": "J-001",
+ "status": "ok",
+ "verdict": "R-01 ✔ order paid at the cart total",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-004 Search product",
+   "status": "ok",
+   "findings": [],
+   "note": "Searched \"chair\": 12 results",
+   "evidence": "J-001-1.png"
+  },
+  {
+   "label": "S-005 Add to cart",
+   "status": "ok",
+   "findings": [],
+   "note": "Cart shows 1 item",
+   "evidence": "J-001-2.png"
+  },
+  {
+   "label": "S-012 Pay",
+   "status": "ok",
+   "findings": [],
+   "note": "Paid with test card 4242",
+   "evidence": "J-001-3.png"
+  },
+  {
+   "label": "S-013 Open order history",
+   "status": "ok",
+   "findings": [],
+   "note": "Order listed at the cart total",
+   "evidence": "J-001-4.png"
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}

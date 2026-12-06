@@ -1,0 +1,24 @@
+{
+ "id": "J-011",
+ "status": "ok",
+ "verdict": "R-01 ✔ wrong password refused",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "Open the shop",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Type a wrong password",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Stay logged out",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": []
+}

@@ -1,0 +1,34 @@
+{
+ "id": "J-008",
+ "status": "running",
+ "verdict": "",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-020 Export invoices",
+   "status": "ok",
+   "findings": [],
+   "note": "CSV export generated",
+   "evidence": "J-008-1.png"
+  },
+  {
+   "label": "Open the export",
+   "status": "pending",
+   "findings": []
+  },
+  {
+   "label": "Compare totals with orders",
+   "status": "pending",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as accountant"
+  }
+ ]
+}

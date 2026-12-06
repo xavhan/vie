@@ -1,0 +1,36 @@
+{
+ "id": "J-005",
+ "status": "ok",
+ "verdict": "R-06 ✔ refund recorded, stock back",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-030 Open order",
+   "status": "ok",
+   "findings": [],
+   "note": "Order page opens",
+   "evidence": "J-005-1.png"
+  },
+  {
+   "label": "Refund the order",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "S-040 Check stock",
+   "status": "ok",
+   "findings": [],
+   "note": "Stock read on product page",
+   "evidence": "J-005-3.png"
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as manager"
+  }
+ ]
+}

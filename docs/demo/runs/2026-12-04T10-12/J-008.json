@@ -1,0 +1,34 @@
+{
+ "id": "J-008",
+ "status": "ok",
+ "verdict": "R-09 ✔ export totals match orders",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-020 Export invoices",
+   "status": "ok",
+   "findings": [],
+   "note": "CSV export generated",
+   "evidence": "J-008-1.png"
+  },
+  {
+   "label": "Open the export",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Compare totals with orders",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as accountant"
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "id": "J-008",
+ "status": "ok-findings",
+ "verdict": "R-09 ✔ export totals match orders",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-020 Export invoices",
+   "status": "ok",
+   "findings": [],
+   "note": "CSV export generated",
+   "evidence": "J-008-1.png"
+  },
+  {
+   "label": "Open the export",
+   "status": "ok",
+   "findings": [
+    "J-008.1"
+   ]
+  },
+  {
+   "label": "Compare totals with orders",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": [
+  {
+   "id": "J-008.1",
+   "category": "cosmetic",
+   "severity": "medium",
+   "state": "open",
+   "symptom": "Export opens with a broken column header",
+   "evidence": "J-008.1.png"
+  }
+ ],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as accountant"
+  }
+ ]
+}

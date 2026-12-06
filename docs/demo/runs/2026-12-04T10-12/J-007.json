@@ -1,0 +1,42 @@
+{
+ "id": "J-007",
+ "status": "ko",
+ "verdict": "R-08 ✘ out-of-stock chair could be added to the cart",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-004 Search product",
+   "status": "ok",
+   "findings": [],
+   "note": "Searched \"chair\": 12 results",
+   "evidence": "J-007-1.png"
+  },
+  {
+   "label": "S-005 Add to cart",
+   "status": "ko",
+   "findings": [
+    "J-007.1"
+   ],
+   "note": "Cart shows 1 item",
+   "evidence": "J-007-2.png"
+  }
+ ],
+ "observed": [
+  {
+   "id": "J-007.1",
+   "category": "business",
+   "severity": "high",
+   "state": "open",
+   "symptom": "Out-of-stock product can be added to the cart",
+   "evidence": "J-007.1.png"
+  }
+ ],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}

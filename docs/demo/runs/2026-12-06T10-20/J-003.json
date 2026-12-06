@@ -1,0 +1,36 @@
+{
+ "id": "J-003",
+ "status": "ok",
+ "verdict": "R-02 ✔ refund is not offered to the buyer",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-013 Open order history",
+   "status": "ok",
+   "findings": [],
+   "note": "Order listed at the cart total",
+   "evidence": "J-003-1.png"
+  },
+  {
+   "label": "S-030 Open order",
+   "status": "ok",
+   "findings": [],
+   "note": "Order page opens",
+   "evidence": "J-003-2.png"
+  },
+  {
+   "label": "Try to refund",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}

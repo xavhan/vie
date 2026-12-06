@@ -1,0 +1,95 @@
+{
+ "run": "2026-12-04T10-12",
+ "status": "done",
+ "journeys": [
+  {
+   "id": "J-001",
+   "title": "A buyer orders a chair",
+   "kind": "nominal",
+   "domain": "Sales",
+   "persona": "buyer",
+   "status": "pending"
+  },
+  {
+   "id": "J-002",
+   "title": "A buyer pays with a coupon",
+   "kind": "nominal",
+   "domain": "Sales",
+   "persona": "buyer",
+   "status": "pending"
+  },
+  {
+   "id": "J-003",
+   "title": "A buyer cannot refund their own order",
+   "kind": "negative",
+   "domain": "Sales",
+   "persona": "buyer",
+   "status": "pending"
+  },
+  {
+   "id": "J-004",
+   "title": "A buyer tracks a delivery",
+   "kind": "nominal",
+   "domain": "Sales",
+   "persona": "buyer",
+   "status": "pending"
+  },
+  {
+   "id": "J-005",
+   "title": "A manager refunds an order",
+   "kind": "nominal",
+   "domain": "Back office",
+   "persona": "manager",
+   "status": "pending"
+  },
+  {
+   "id": "J-006",
+   "title": "A manager restocks a product",
+   "kind": "nominal",
+   "domain": "Back office",
+   "persona": "manager",
+   "status": "pending"
+  },
+  {
+   "id": "J-007",
+   "title": "An out-of-stock product cannot be ordered",
+   "kind": "negative",
+   "domain": "Back office",
+   "persona": "buyer",
+   "status": "pending"
+  },
+  {
+   "id": "J-008",
+   "title": "Monthly invoices are exported",
+   "kind": "nominal",
+   "domain": "Accounting",
+   "persona": "accountant",
+   "status": "pending"
+  },
+  {
+   "id": "J-009",
+   "title": "A refund shows up in the ledger",
+   "kind": "nominal",
+   "domain": "Accounting",
+   "persona": "accountant",
+   "status": "pending"
+  },
+  {
+   "id": "J-010",
+   "title": "A buyer logs in and finds their cart",
+   "kind": "nominal",
+   "domain": "Access",
+   "persona": "buyer",
+   "status": "pending"
+  },
+  {
+   "id": "J-011",
+   "title": "A wrong password is refused",
+   "kind": "negative",
+   "domain": "Access",
+   "persona": "buyer",
+   "status": "pending"
+  }
+ ],
+ "findings": []
+}

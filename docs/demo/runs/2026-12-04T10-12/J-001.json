@@ -1,0 +1,39 @@
+{
+ "id": "J-001",
+ "status": "blocked",
+ "verdict": "",
+ "maintenance": "Staging was down at S-004: 502 on /search",
+ "steps": [
+  {
+   "label": "S-004 Search product",
+   "status": "blocked",
+   "findings": [],
+   "note": "Searched \"chair\": 12 results",
+   "evidence": "J-001-1.png"
+  },
+  {
+   "label": "S-005 Add to cart",
+   "status": "pending",
+   "findings": []
+  },
+  {
+   "label": "S-012 Pay",
+   "status": "pending",
+   "findings": []
+  },
+  {
+   "label": "S-013 Open order history",
+   "status": "pending",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}

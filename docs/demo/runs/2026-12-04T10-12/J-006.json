@@ -1,0 +1,39 @@
+{
+ "id": "J-006",
+ "status": "ok",
+ "verdict": "R-07 ✔ stock goes up by the delivered quantity",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-040 Check stock",
+   "status": "ok",
+   "findings": [],
+   "note": "Stock read on product page",
+   "evidence": "J-006-1.png"
+  },
+  {
+   "label": "Order from supplier",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Receive the delivery",
+   "status": "ok",
+   "findings": []
+  },
+  {
+   "label": "Read stock again",
+   "status": "ok",
+   "findings": []
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as manager"
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "id": "J-007",
+ "status": "ok",
+ "verdict": "R-08 ✔ add to cart refused when out of stock",
+ "maintenance": "",
+ "steps": [
+  {
+   "label": "S-004 Search product",
+   "status": "ok",
+   "findings": [],
+   "note": "Searched \"chair\": 12 results",
+   "evidence": "J-007-1.png"
+  },
+  {
+   "label": "S-005 Add to cart",
+   "status": "ok",
+   "findings": [],
+   "note": "Cart shows 1 item",
+   "evidence": "J-007-2.png"
+  }
+ ],
+ "observed": [],
+ "setup": [
+  {
+   "label": "S-001 Log in",
+   "status": "ok",
+   "findings": [],
+   "note": "Logged in as buyer"
+  }
+ ]
+}
