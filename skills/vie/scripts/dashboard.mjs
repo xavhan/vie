@@ -1,19 +1,21 @@
-// Real-time dashboard for a vie run. Usage: node dashboard.mjs <run.json> [port]
-// No dependencies. Merges run.json with the per-journey files (J-007.json) next to it,
-// and pushes each new version to browsers (SSE).
+// Real-time dashboard for vie runs. Usage: node dashboard.mjs <vie/runs | vie/runs/<run>/run.json> [port]
+// No dependencies. Each run folder holds run.json plus per-journey files (J-007.json); the server
+// merges them and pushes each new version to browsers (SSE). It serves every run of the folder:
+// the page follows the newest one and can show any earlier run and the history across runs.
 import { createServer } from 'node:http';
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
-const file = process.argv[2];
+const arg = process.argv[2];
 const port = Number(process.argv[3] ?? 4747);
-if (!file) { console.error('usage: node dashboard.mjs <run.json> [port]'); process.exit(1); }
-const dir = dirname(file);
+if (!arg) { console.error('usage: node dashboard.mjs <vie/runs | run.json> [port]'); process.exit(1); }
+const runsDir = arg.endsWith('.json') ? dirname(dirname(arg)) : arg;
 const json = p => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+const runNames = () => { try { return readdirSync(runsDir).filter(d => existsSync(join(runsDir, d, 'run.json'))).sort(); } catch { return []; } };
 
 // A journey file overrides its entry in run.json; its `observed` findings join run.findings.
-function read() {
-  const run = json(file);
+function readRun(name) {
+  const dir = join(runsDir, basename(name)), run = json(join(dir, 'run.json'));
   if (!run) return null;
   const files = readdirSync(dir).filter(f => /^J-\d+\.json$/.test(f)).map(f => json(join(dir, f))).filter(Boolean);
   const byId = Object.fromEntries(files.map(j => [j.id, j]));
@@ -21,20 +23,40 @@ function read() {
   const findings = new Map((run.findings ?? []).map(f => [f.id, f]));
   for (const j of files) for (const f of j.observed ?? []) if (!findings.has(f.id)) findings.set(f.id, f);
   run.findings = [...findings.values()];
-  return JSON.stringify(run);
+  run.run ??= name;
+  return run;
 }
 
-const clients = new Set();
-let last = null;
-const push = (res, data) => data && res.write(`data: ${data}\n\n`);
+// Summary of every run, oldest first: enough for the run strip and the history grid.
+const summaries = () => runNames().map(name => { const r = readRun(name);
+  return r && { run: name, status: r.status, journeys: r.journeys.map(({ id, title, domain, status, verdict }) => ({ id, title, domain, status, verdict })),
+    findings: r.findings.filter(f => f.state !== 'flaky').map(({ id, category }) => ({ id, category })) }; }).filter(Boolean);
+
+const clients = new Map(); // response → { run, last }
+const push = (res, data) => res.write(`data: ${data}\n\n`);
 // ponytail: 500 ms polling, fine for steps lasting seconds
-setInterval(() => { const d = read(); if (d && d !== last) { last = d; for (const c of clients) push(c, d); } }, 500);
+setInterval(() => {
+  const cache = {};
+  for (const [res, c] of clients) {
+    const d = cache[c.run] ??= JSON.stringify(readRun(c.run));
+    if (d !== 'null' && d !== c.last) { c.last = d; push(res, d); }
+  }
+}, 500);
 
 createServer((req, res) => {
-  if (req.url === '/events') {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/events') {
+    const run = url.searchParams.get('run') || runNames().at(-1);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    clients.add(res); push(res, last ?? read());
+    const first = JSON.stringify(readRun(run));
+    clients.set(res, { run, last: first });
+    if (first !== 'null') push(res, first);
     req.on('close', () => clients.delete(res));
+    return;
+  }
+  if (url.pathname === '/runs') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(summaries()));
     return;
   }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -48,7 +70,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <style>
 :root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--zone0:#fbfaf6;--zone1:#f1f4f8;--fg:#1c1c1c;--muted:#c9c6bd;--soft:#6b6860;
   --ok:#1a9e55;--ko:#e3262d;--blocked:#7d4bc2;--run:#2f7de1;--cosm:#f0a500;
-  @media (prefers-color-scheme:dark){--bg:#15161a;--card:#1f2026;--fg:#eceae4;--muted:#4a4b52;--soft:#9c9a93;--zone0:#1f2026;--zone1:#1a1e25}}
+  @media (prefers-color-scheme:dark){--bg:#15161a;--card:#1f2026;--fg:#eceae4;--muted:#4a4b52;--soft:#9c9a93;--ok:#2fa86a;--cosm:#cc8a00;--zone0:#1f2026;--zone1:#1a1e25}}
 *{box-sizing:border-box}
 body{margin:0;padding:1.5rem 2rem 3rem;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin-bottom:1rem}
@@ -105,6 +127,40 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 .compact .dot{width:12px;height:12px;border-width:3px;font-size:0}
 .compact .inter .dot{width:20px;border-radius:6px}
 .compact .line .f{font-size:0;width:8px;height:8px;padding:0;border-radius:50%}
+.runs{display:flex;gap:.35rem;align-items:stretch;overflow-x:auto;padding:0 0 .6rem;font-size:11px;color:var(--soft)}
+.runs>b{align-self:center;text-transform:uppercase;letter-spacing:.08em;font-size:10px;margin-right:.3rem}
+.run{flex:none;display:flex;flex-direction:column;gap:4px;min-width:6.5rem;padding:.3rem .55rem;border-radius:8px;text-align:left}
+.run[aria-pressed=true]{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+.run .bar{display:flex;height:5px;border-radius:3px;overflow:hidden;background:var(--muted)}
+.run .bar i{display:block}
+.lv{color:var(--ko)}
+.chart{margin:0 0 1.2rem}
+.chart figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.2rem;font-size:12px;margin-bottom:.3rem}
+.chart .lg{display:flex;flex-wrap:wrap;gap:.9rem;color:var(--soft)}
+.chart .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:.35rem;vertical-align:-1px}
+.chart svg{display:block;max-width:100%;height:auto}
+.chart text{font:11px system-ui,sans-serif;fill:var(--soft)}
+.chart .cap{fill:var(--fg);font-weight:700;font-size:12px}
+.chart .grid{stroke:var(--muted);stroke-opacity:.5;stroke-width:1}
+.chart .hit{fill:transparent;cursor:pointer}.chart .hit:hover{fill:var(--fg);fill-opacity:.05}
+.sg.ok,.sw.ok{fill:var(--ok);background:var(--ok)}.sg.ok-findings,.sw.ok-findings{fill:var(--cosm);background:var(--cosm)}
+.sg.ko,.sw.ko{fill:var(--ko);background:var(--ko)}.sg.blocked,.sw.blocked{fill:var(--blocked);background:var(--blocked)}
+.sg.unplayed,.sw.unplayed{fill:var(--muted);background:var(--muted)}
+#history{display:none;overflow:auto;background:var(--card);border-radius:12px;box-shadow:0 1px 2px #0002;padding:1rem 1.2rem;margin:.4rem 0 1rem}
+.history #history{display:block}.history #d{display:none}
+#history table{border-collapse:separate;border-spacing:5px 3px;font-size:12px}
+#history th{font-weight:500;color:var(--soft);white-space:nowrap}
+#history thead th{font-size:10px;line-height:1.25;cursor:pointer}
+#history thead th.cur{color:var(--fg);font-weight:700}
+#history tbody th{text-align:left;max-width:24rem;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
+#history tbody th small{color:var(--soft)}
+#history tfoot th{text-align:left}
+#history tfoot td{text-align:center;font-weight:700}
+.cell{display:block;width:24px;height:16px;border-radius:4px;background:var(--muted)}
+.cell.ok{background:var(--ok)}.cell.ok-findings{background:var(--cosm)}.cell.ko{background:var(--ko)}
+.cell.blocked{background:var(--blocked)}.cell.running{background:var(--run)}
+.cell.none{background:none;border:1px dashed var(--muted)}
+.cell.changed{outline:2px solid var(--fg);outline-offset:1px}
 #map{display:none;overflow-x:auto;background:var(--card);border-radius:12px;box-shadow:0 1px 2px #0002;margin:.4rem 0 1rem}
 .map #map{display:block}
 #map svg{display:block;max-width:100%;height:auto}
@@ -149,8 +205,10 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--sof
 @keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.1);opacity:0}}
 </style></head><body>
 <header><h1><span class="live"></span><span id="t">vie — waiting for run.json…</span></h1><span id="c"></span>
-<span class="tools"><span class="views"><button type="button" data-v="map">Map</button><button type="button" data-v="lines">Lines</button><button type="button" data-v="compact">Compact</button></span>
+<span class="tools"><span class="views"><button type="button" data-v="map">Map</button><button type="button" data-v="lines">Lines</button><button type="button" data-v="compact">Compact</button><button type="button" data-v="history">History</button></span>
 <button id="p" type="button">Pause animations</button></span></header>
+<nav id="runs" class="runs" aria-label="Runs"></nav>
+<div id="history"></div>
 <div id="map"></div><div id="tip" role="tooltip"></div>
 <main id="d"></main>
 <div class="legend"><span>● station: a step</span><span>⬭ interchange: a step shared by several journeys</span><span>▪ setup (log in…), played before the journey</span>
@@ -200,13 +258,14 @@ btn.onclick = () => { const on = document.documentElement.classList.toggle('paus
 const viewBtns = [...document.querySelectorAll('[data-v]')];
 const setView = v => {
   const h = document.documentElement.classList;
-  h.toggle('compact', v !== 'lines'); h.toggle('map', v === 'map');
+  h.toggle('compact', v !== 'lines'); h.toggle('map', v === 'map'); h.toggle('history', v === 'history');
+  if (v === 'history') setTimeout(drawHistory);
   viewBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
   localStorage.vieView = v;
   rerender();
 };
 viewBtns.forEach(b => b.onclick = () => setView(b.dataset.v));
-setView(localStorage.vieView || 'map');
+setView(new URLSearchParams(location.search).get('view') || localStorage.vieView || 'map');
 
 // Tooltip content (HTML, values escaped) for a station and for a journey.
 function stepTip(j, s, F, shared) {
@@ -321,16 +380,108 @@ function renderMap(js, colorOf, F, availH) {
   return '<svg width="' + W * k + '" height="' + H * k + '" viewBox="0 0 ' + W + ' ' + H + '">' + zones + links + segs + stations + labels + badges + '</svg>';
 }
 
-new EventSource('/events').onmessage = e => { lastData = e.data; render(e.data); };
+// Runs: the page follows the newest run until you pick an older one.
+const STC = { ok: 'var(--ok)', 'ok-findings': 'var(--cosm)', ko: 'var(--ko)', blocked: 'var(--blocked)', running: 'var(--run)', pending: 'var(--muted)' };
+const STATUSES = ['ok', 'ok-findings', 'ko', 'blocked', 'running', 'pending'];
+const short = run => String(run).slice(5).replace('T', ' ').replace(/-([0-9][0-9])$/, ':$1');
+let es = null, current = null, follow = true, runList = [];
+function openRun(name) {
+  if (name === current && es) return;
+  if (es) es.close();
+  current = name;
+  es = new EventSource('/events?run=' + encodeURIComponent(name));
+  es.onmessage = e => { lastData = e.data; render(e.data); };
+  drawRuns();
+}
+function runTip(r) {
+  const n = s => r.journeys.filter(j => j.status === s).length, f = c => r.findings.filter(x => x.category === c).length;
+  return '<b>Run ' + esc(r.run) + '</b><div class="tj">' + esc(r.status) + ' · ' + r.journeys.length + ' journeys</div>' +
+    STATUSES.filter(n).map(s => '<span class="pill ' + s + '"><b>' + n(s) + '</b> ' + s + '</span>').join(' ') +
+    '<p>' + f('business') + ' business · ' + f('cosmetic') + ' cosmetic findings</p>';
+}
+function drawRuns() {
+  document.getElementById('runs').innerHTML = !runList.length ? '' : '<b>Runs</b>' +
+    runList.slice().reverse().map(r => '<button type="button" class="run" data-run="' + esc(r.run) + '" aria-pressed="' + (r.run === current) + '" data-tip="' + esc(runTip(r)) + '">' +
+      '<span>' + esc(short(r.run)) + (r.status !== 'done' ? ' <b class="lv">● live</b>' : '') + '</span><span class="bar">' +
+      STATUSES.map(s => { const c = r.journeys.filter(j => j.status === s).length; return c ? '<i style="flex:' + c + ';background:' + STC[s] + '"></i>' : ''; }).join('') +
+      '</span></button>').join('');
+}
+// Stacked columns, one per run: how many journeys were played, and how they ended.
+// Only played journeys are stacked, so the cap number is the column height; the rest is in the tooltip.
+const CHART_ST = [['ok', 'ok'], ['ok-findings', 'ok with findings'], ['ko', 'ko'], ['blocked', 'blocked']];
+function historyChart(runs, width) {
+  const H = 210, L = 34, T = 22, B = 34, plotH = H - T - B, n = runs.length;
+  const count = (r, st) => r.journeys.filter(j => st === 'unplayed' ? j.status === 'pending' || j.status === 'running' : j.status === st).length;
+  const max = Math.max(1, ...runs.map(r => r.journeys.length - count(r, 'unplayed')));
+  const step = Math.max(1, Math.ceil(max / 4)), top = Math.ceil(max / step) * step;
+  const band = (width - L - 8) / Math.max(n, 1), colW = Math.min(46, band * 0.62);
+  const y = v => T + plotH - v / top * plotH;
+  let g = '';
+  for (let v = 0; v <= top; v += step) g += '<line x1="' + L + '" x2="' + (width - 4) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grid"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+  const cols = runs.map((r, i) => {
+    const cx = L + band * i + band / 2, x = cx - colW / 2, segs = CHART_ST.map(([st]) => [st, count(r, st)]).filter(([, c]) => c);
+    let acc = 0, out = '';
+    segs.forEach(([st, c], k) => {
+      const y0 = y(acc), last = k === segs.length - 1, y1 = y(acc + c) + (last ? 0 : 2), rad = last ? Math.min(4, y0 - y1) : 0;
+      // 2px surface gap between segments; rounded top on the last one only
+      out += '<path class="sg ' + st + '" d="M' + x + ',' + y0 + 'V' + (y1 + rad) + 'q0,-' + rad + ' ' + rad + ',-' + rad + 'H' + (x + colW - rad) + 'q' + rad + ',0 ' + rad + ',' + rad + 'V' + y0 + 'Z"/>';
+      acc += c;
+    });
+    const played = r.journeys.length - count(r, 'unplayed');
+    const tipHtml = runTip(r) + '<p><b>' + played + '</b> of ' + r.journeys.length + ' journeys played</p>';
+    return out + '<text class="cap" x="' + cx + '" y="' + (y(played) - 6) + '" text-anchor="middle">' + played + '</text>' +
+      '<text x="' + cx + '" y="' + (H - 18) + '" text-anchor="middle">' + esc(short(r.run).split(' ')[0]) + '</text>' +
+      '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(short(r.run).split(' ')[1] || '') + '</text>' +
+      '<rect class="hit" x="' + (cx - band / 2) + '" y="' + T + '" width="' + band + '" height="' + plotH + '" data-run="' + esc(r.run) + '" data-tip="' + esc(tipHtml) + '"/>';
+  }).join('');
+  const legend = CHART_ST.map(([st, label]) => '<span><i class="sw ' + st + '"></i>' + label + '</span>').join('');
+  return '<figure class="chart"><figcaption><b>Journeys per run</b><span class="lg">' + legend + '</span></figcaption>' +
+    '<svg width="' + width + '" height="' + H + '" viewBox="0 0 ' + width + ' ' + H + '" role="img" aria-label="Journeys per run, stacked by status; the table below lists every value">' + g + cols + '</svg></figure>';
+}
+// History: one row per journey, one column per run (oldest → newest); a ring marks a status change.
+function drawHistory() {
+  const runs = runList.slice(-30), ids = new Map();
+  runs.forEach(r => r.journeys.forEach(j => ids.set(j.id, j)));
+  const rows = [...ids.values()].sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+  const cnt = (r, c) => r.findings.filter(f => f.category === c).length;
+  const hist = document.getElementById('history');
+  hist.innerHTML = !runs.length ? '<p>No runs yet.</p>' : historyChart(runs, Math.max(320, Math.min(hist.clientWidth - 40, 140 + runs.length * 90))) + '<table><thead><tr><th></th>' +
+    runs.map(r => '<th data-run="' + esc(r.run) + '" class="' + (r.run === current ? 'cur' : '') + '" data-tip="' + esc(runTip(r)) + '">' + esc(short(r.run)).replace(' ', '<br>') + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(j => '<tr><th>' + esc(j.id) + ' <small>' + esc(j.title) + '</small></th>' + runs.map((r, i) => {
+      const x = r.journeys.find(y => y.id === j.id), prev = i ? runs[i - 1].journeys.find(y => y.id === j.id) : null;
+      const changed = x && prev && prev.status !== x.status;
+      return '<td><span class="cell ' + (x ? esc(x.status) : 'none') + (changed ? ' changed' : '') + '" data-tip="' + esc('<b>' + esc(j.id + ' · ' + j.title) + '</b><div class="tj">Run ' + esc(r.run) + '</div>' +
+        (x ? '<span class="pill ' + esc(x.status) + '">' + esc(x.status) + '</span>' + (changed ? ' <i>was ' + esc(prev.status) + '</i>' : '') + (x.verdict ? '<p>' + esc(x.verdict) + '</p>' : '') : '<p>Not in this run</p>')) + '"></span></td>';
+    }).join('') + '</tr>').join('') + '</tbody><tfoot>' +
+    ['business', 'cosmetic'].map(c => '<tr><th>' + c + ' findings</th>' + runs.map(r => '<td style="color:' + (c === 'business' ? 'var(--ko)' : 'var(--cosm)') + '">' + (cnt(r, c) || '·') + '</td>').join('') + '</tr>').join('') +
+    '</tfoot></table>';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-run]');
+  if (!b) return;
+  follow = b.dataset.run === runList[runList.length - 1]?.run;
+  openRun(b.dataset.run);
+  if (document.documentElement.classList.contains('history')) setView('map');
+});
+async function refreshRuns() {
+  try { runList = await (await fetch('/runs')).json(); } catch { return; }
+  const newest = runList[runList.length - 1]?.run;
+  if (newest && (follow || !current)) openRun(newest);
+  drawRuns();
+  if (document.documentElement.classList.contains('history')) drawHistory();
+}
+refreshRuns();
+setInterval(refreshRuns, 5000);
 
 function render(data) {
   const r = JSON.parse(data), js = withSetup(r.journeys ?? []), fs = r.findings ?? [];
   const F = Object.fromEntries(fs.map(f => [f.id, f]));
-  const colorOf = Object.fromEntries(js.map((j, i) => [j.id, PALETTE[i % PALETTE.length]]));
+  // Colour follows the journey number, so a line keeps its colour from one run to the next.
+  const colorOf = Object.fromEntries(js.map((j, i) => [j.id, PALETTE[((parseInt(num(j), 10) || i + 1) - 1) % PALETTE.length]]));
   const lines = {};
   js.forEach(j => (j.steps ?? []).forEach(s => { const id = stepId(s); if (id) (lines[id] ??= new Set()).add(j.id); }));
   document.body.className = r.status === 'done' ? 'is-done' : 'is-live';
-  document.getElementById('t').textContent = 'vie — run ' + (r.run ?? '') + (r.status === 'done' ? ' (done)' : ' (live)');
+  document.getElementById('t').textContent = 'vie — run ' + (r.run ?? '') + (r.status === 'done' ? ' (done)' : ' (live)') + (follow ? '' : ' — past run');
   const count = s => js.filter(j => j.status === s).length;
   const open = c => fs.filter(f => f.category === c && f.state !== 'flaky').length;
   document.getElementById('c').innerHTML =

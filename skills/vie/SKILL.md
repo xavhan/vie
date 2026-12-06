@@ -95,7 +95,7 @@ Present the suite as a table: ID, title, kind (nominal / negative), domain, pers
    - never run a reset; data created by journeys carries the `vie-` prefix;
    - forbidden actions apply as everywhere.
 2. Create `vie/runs/<timestamp>/run.json` with every validated journey `pending`.
-3. Start the dashboard in the background: `node <skill-dir>/scripts/dashboard.mjs vie/runs/<timestamp>/run.json`, and give the user its URL.
+3. Give the user the dashboard URL (`http://localhost:4747`). If nothing listens on port 4747 yet, start it in the background on the runs folder: `node <skill-dir>/scripts/dashboard.mjs vie/runs`. A dashboard already running is reused, never restarted: it picks up the new run by itself and keeps earlier runs browsable (run strip, History view).
 4. In a `test` environment, reset data once.
 5. Play the journeys **in parallel**, as many at once as `config.md` allows.
    - Each journey gets a fresh subagent and its own browser session. Give it the journey, its steps, the persona, `config.md`, the rules the goal cites, the glossary and the Observation section below — and no source code: it plays a user.
